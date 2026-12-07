@@ -190,20 +190,22 @@ export const setupValues = pgTable("setup_values", {
 // these just supply the choices (and grow via "+ Add new").
 export const carTypes = pgTable("car_types", {
   id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull().unique(), // matches car_models.car_class
+  name: text("name").notNull(), // matches car_models.car_class; unique per owner
   sortOrder: integer("sort_order").notNull().default(100),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
 });
 
 export const manufacturers = pgTable("manufacturers", {
   id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull().unique(), // matches car_models.manufacturer
+  name: text("name").notNull(), // matches car_models.manufacturer; unique per owner
+  website: text("website"),
+  sortOrder: integer("sort_order").notNull().default(100),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
 });
 
 export const scales = pgTable("scales", {
   id: uuid("id").primaryKey().defaultRandom(),
-  label: text("label").notNull().unique(), // matches car_models.scale
+  label: text("label").notNull(), // matches car_models.scale; unique per owner
   sortOrder: integer("sort_order").notNull().default(100),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
 });
