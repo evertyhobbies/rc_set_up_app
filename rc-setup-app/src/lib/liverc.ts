@@ -367,3 +367,132 @@ export async function fetchStandings(slug: string, p: string, id: string, o: str
   if (!isSlug(slug) || !RANKING_PAGES.includes(p) || !/^\d+$/.test(id) || (o && !/^[a-z_]+$/.test(o))) throw new Error("Bad page");
   return parseStandings(await get(`https://${slug}.liverc.com/results/?p=${p}&id=${id}${o ? `&o=${o}` : ""}`, 30));
 }
+
+// ---------------------------------------------------------------------------
+// Open practice: <track>.liverc.com/practice/
+
+export type PracticeDate = { date: string; label: string; sessions: number };
+export type PracticeMonth = { value: string; label: string }; // "2026-12", "December 2026"
+export type PracticeSession = {
+  id: string;
+  driver: string;
+  className: string;
+  transponder: string;
+  at: string | null; // local wall clock "YYYY-MM-DDTHH:MM:SS"
+  timeLabel: string;
+  laps: number;
+  length: string | null; // "6:35"
+  fast: string | null;
+  avg: string | null;
+};
+export type PracticeLap = { n: number; time: string; fast: boolean; invalid: boolean };
+export type PracticeDetail = {
+  id: string;
+  start: string | null;
+  end: string | null;
+  length: string | null;
+  laps: number | null;
+  fastest: string | null;
+  top3: string | null;
+  avg: string | null;
+  top5: string | null;
+  top10: string | null;
+  top15: string | null;
+  stdDev: string | null;
+  consistency: string | null;
+  validRange: string | null;
+  lapList: PracticeLap[];
+};
+
+export function parsePracticeDates(html: string): { month: string | null; months: PracticeMonth[]; dates: PracticeDate[] } {
+  const months: PracticeMonth[] = [];
+  const sel = html.match(/<select[^>]*available_session_months[^>]*>([\s\S]*?)<\/select>/)?.[1] ?? "";
+  let month: string | null = null;
+  for (const m of sel.matchAll(/<option([^>]*)value="(\d{4}-\d{2})"[^>]*>([^<]*)/g)) {
+    months.push({ value: m[2], label: text(m[3]) });
+    if (/selected/.test(m[1])) month = m[2];
+  }
+  const dates: PracticeDate[] = [];
+  const seen = new Set<string>();
+  for (const m of html.matchAll(/<tr>\s*<td><a href="[^"]*session_list(?:&amp;|&)d=(\d{4}-\d{2}-\d{2})"[^>]*>([\s\S]*?)<\/a><\/td>\s*<td>([\s\S]*?)<\/td>/g)) {
+    if (seen.has(m[1])) continue;
+    seen.add(m[1]);
+    dates.push({ date: m[1], label: text(m[2]), sessions: Number(text(m[3])) || 0 });
+  }
+  return { month: month ?? dates[0]?.date.slice(0, 7) ?? null, months, dates };
+}
+
+export function parsePracticeSessions(html: string): PracticeSession[] {
+  const out: PracticeSession[] = [];
+  const seen = new Set<string>();
+  for (const r of html.matchAll(/<tr[^>]*>\s*<td>\s*<a href="[^"]*view_session(?:&amp;|&)id=(\d+)"[^>]*>([\s\S]*?)<\/a>([\s\S]*?)<\/tr>/g)) {
+    if (seen.has(r[1])) continue;
+    seen.add(r[1]);
+    const rest = r[3];
+    const small = text(rest.match(/<small>([\s\S]*?)<\/small>/)?.[1] ?? "");
+    const tx = small.match(/\((\d{5,10})\)\s*$/);
+    const cells = [...rest.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]);
+    const when = cells[0]?.match(/class="hidden">\s*(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+    const lapsLen = cells[1] ? cells[1].split(/<br\s*\/?>/i).map((x) => text(x)) : [];
+    const fa = cells[2] ? text(cells[2]) : "";
+    out.push({
+      id: r[1],
+      driver: text(r[2]),
+      className: tx ? small.slice(0, tx.index).trim() : small,
+      transponder: tx ? tx[1] : "",
+      at: when ? `${when[1]}T${when[2]}` : null,
+      timeLabel: cells[0] ? text(cells[0]) : "",
+      laps: Number(lapsLen[0]) || 0,
+      length: lapsLen[1] || null,
+      fast: fa.match(/Fast:\s*([\d:.]+)/)?.[1] ?? null,
+      avg: fa.match(/Avg:\s*([\d:.]+)/)?.[1] ?? null,
+    });
+  }
+  return out;
+}
+
+export function parsePracticeDetail(id: string, html: string): PracticeDetail {
+  const kv = new Map<string, string>();
+  const table = html.match(/<table[\s\S]*?<\/table>/)?.[0] ?? "";
+  for (const m of table.matchAll(/<tr[^>]*>\s*<th[^>]*>([\s\S]*?)<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/g)) kv.set(text(m[1]).toLowerCase(), text(m[2]));
+  const t = kv.get("session time") ?? "";
+  const av = kv.get("averages") ?? "";
+  const pick = (re: RegExp, s: string) => s.match(re)?.[1] ?? null;
+  const lapList: PracticeLap[] = [];
+  const list = html.match(/class="laps_list[^"]*">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/)?.[1] ?? html;
+  for (const m of list.matchAll(/<span([^>]*)>\s*Lap\s+(\d+):\s*([\d:.]+)\s*<\/span>/g)) {
+    lapList.push({ n: Number(m[2]), time: m[3], fast: /fast_lap/.test(m[1]), invalid: /invalid/.test(m[1]) });
+  }
+  return {
+    id,
+    start: pick(/Start:\s*([\d:]+\s*[ap]m)/i, t),
+    end: pick(/End:\s*([\d:]+\s*[ap]m)/i, t),
+    length: pick(/Length of Session:\s*([\d:]+)/i, t),
+    laps: Number(kv.get("num laps")) || null,
+    fastest: kv.get("fastest lap") || null,
+    top3: kv.get("top 3 consec") || null,
+    avg: pick(/Avg:\s*([\d.:]+)/, av),
+    top5: pick(/Top 5:\s*([\d.:]+)/, av),
+    top10: pick(/Top 10:\s*([\d.:]+)/, av),
+    top15: pick(/Top 15:\s*([\d.:]+)/, av),
+    stdDev: pick(/Std Deviation:\s*([\d.:]+)/, av),
+    consistency: pick(/Consistency:\s*([\d.]+%)/, av),
+    validRange: kv.get("valid lap range")?.replace(/\s*\(.*$/, "") ?? null,
+    lapList,
+  };
+}
+
+export async function fetchPracticeDates(slug: string, month: string | null) {
+  if (!isSlug(slug) || (month && !/^\d{4}-\d{2}$/.test(month))) throw new Error("Bad track or month");
+  return parsePracticeDates(await get(`https://${slug}.liverc.com/practice/${month ? `?p=calendar&d=${month}` : ""}`, 60));
+}
+
+export async function fetchPracticeSessions(slug: string, date: string, today: boolean) {
+  if (!isSlug(slug) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Bad track or date");
+  return parsePracticeSessions(await get(`https://${slug}.liverc.com/practice/?p=session_list&d=${date}`, today ? 20 : 300));
+}
+
+export async function fetchPracticeDetail(slug: string, id: string) {
+  if (!isSlug(slug) || !/^\d+$/.test(id)) throw new Error("Bad session");
+  return parsePracticeDetail(id, await get(`https://${slug}.liverc.com/practice/?p=view_session&id=${id}`, 600));
+}

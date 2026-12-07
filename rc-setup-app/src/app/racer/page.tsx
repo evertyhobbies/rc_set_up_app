@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
+import { PracticeDashboard } from "@/components/racer/PracticeDashboard";
 import { RaceDashboard } from "@/components/racer/RaceDashboard";
 import { getRacerSettings, listTransponders, modelChoices } from "@/lib/racer";
 
@@ -15,12 +16,18 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
   const carLabel = new Map(models.map((m) => [m.id, m.label]));
   const active = txs.filter((t) => t.active);
   const ready = !!(s.trackSlug && s.eventId && active.length);
+  const txList = active.map((t) => ({
+    number: t.number,
+    classLabel: t.classLabel,
+    carModelId: t.carModelId,
+    carLabel: t.carModelId ? (carLabel.get(t.carModelId) ?? null) : null,
+  }));
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl bg-surface-0 px-5 py-8">
       <PageHeader
         title="Racer Dashboard"
-        sub={s.trackName ? `${s.trackName}${s.eventName ? ` · ${s.eventName}` : ""}` : "No track picked yet"}
+        sub={s.trackName ? `${s.trackName}${mode !== "practice" && s.eventName ? ` · ${s.eventName}` : mode === "practice" ? " · Open practice" : ""}` : "No track picked yet"}
         back="/"
         right={<Link href="/racer/settings" className={btnGhost}>Settings</Link>}
       />
@@ -45,9 +52,17 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
       </div>
 
       {mode === "practice" ? (
-        <div className="rounded-md border border-dashed border-line p-8 text-center text-sm text-ink-secondary">
-          Open practice timing is coming after race mode. It will use the same track and transponders.
-        </div>
+        s.trackSlug && active.length ? (
+          <PracticeDashboard trackSlug={s.trackSlug} txs={txList} />
+        ) : (
+          <div className="rounded-md border border-line bg-surface-1 p-6 text-center">
+            <p className="mb-1 text-sm text-ink-primary">Set up timing to see your practice</p>
+            <p className="mb-4 text-sm text-ink-secondary">
+              {!s.trackSlug ? "Pick a LiveRC track" : "Add your transponder numbers"} in Timing settings.
+            </p>
+            <Link href="/racer/settings" className={btnPrimary}>Open timing settings</Link>
+          </div>
+        )
       ) : !ready ? (
         <div className="rounded-md border border-line bg-surface-1 p-6 text-center">
           <p className="mb-1 text-sm text-ink-primary">Set up timing to see your heats</p>
@@ -61,12 +76,7 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
           trackSlug={s.trackSlug!}
           eventId={s.eventId!}
           timers={{ turnaroundSec: s.turnaroundSec, alertMin: s.alertMin, tireSauceMin: s.tireSauceMin }}
-          txs={active.map((t) => ({
-            number: t.number,
-            classLabel: t.classLabel,
-            carModelId: t.carModelId,
-            carLabel: t.carModelId ? carLabel.get(t.carModelId) ?? null : null,
-          }))}
+          txs={txList}
         />
       )}
     </main>

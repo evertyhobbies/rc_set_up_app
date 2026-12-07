@@ -1,0 +1,428 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { LeaderRow } from "@/app/api/racer/practice/route";
+import { lapSeconds } from "@/lib/lapTime";
+import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
+
+type Tx = { number: string; classLabel: string | null; carModelId: string | null; carLabel: string | null };
+type DayData = { date: string; total: number; sessions: PracticeSession[]; leaderboards: { className: string; rows: LeaderRow[] }[]; fetchedAt: string };
+
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const best = (xs: (string | null)[]) =>
+  xs.reduce<string | null>((b, x) => (x && (b === null || lapSeconds(x) < lapSeconds(b)) ? x : b), null);
+
+/**
+ * Open practice: pick a practice day at the selected track and see your sessions,
+ * found by your transponders. Right side: live timing, a session's laps, and a
+ * best-lap leaderboard for the classes you ran that day.
+ */
+export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: Tx[] }) {
+  const [month, setMonth] = useState<string | null>(null);
+  const [months, setMonths] = useState<PracticeMonth[]>([]);
+  const [dates, setDates] = useState<PracticeDate[] | null>(null);
+  const [date, setDate] = useState<string | null>(null);
+  const [day, setDay] = useState<DayData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [tab, setTab] = useState<"live" | "laps" | "board">("live");
+  const today = localToday();
+
+  // Practice days for the month (latest month by default)
+  useEffect(() => {
+    const ac = new AbortController();
+    setDates(null);
+    fetch(`/api/liverc/practice-dates?track=${trackSlug}${month ? `&month=${month}` : ""}`, { signal: ac.signal })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.error) return setError(d.error);
+        setMonths(d.months);
+        setDates(d.dates);
+        if (!month) setMonth(d.month);
+        setDate((cur) => (cur && d.dates.some((x: PracticeDate) => x.date === cur) ? cur : (d.dates.find((x: PracticeDate) => x.date === today) ?? d.dates[0])?.date ?? null));
+      })
+      .catch(() => {});
+    return () => ac.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackSlug, month]);
+
+  const loadDay = useCallback(async () => {
+    if (!date) return;
+    try {
+      const r = await fetch(`/api/racer/practice?date=${date}${date === today ? "&today=1" : ""}`, { cache: "no-store" });
+      const d = await r.json();
+      if (d.error) setError(d.error);
+      else {
+        setError(null);
+        setDay(d);
+      }
+    } catch {
+      setError("Couldn't reach the app. Check your connection.");
+    }
+  }, [date, today]);
+
+  useEffect(() => {
+    setDay(null);
+    setSel(null);
+    loadDay();
+    if (date !== today) return;
+    const t = setInterval(loadDay, 30_000); // today's practice keeps coming in
+    return () => clearInterval(t);
+  }, [date, today, loadDay]);
+
+  const selected = day?.sessions.find((s) => s.id === sel) ?? null;
+  const myTx = useMemo(() => new Set(txs.map((t) => t.number)), [txs]);
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(340px,420px)_1fr]">
+      <div className="space-y-3">
+        {/* Day picker */}
+        <div className="rounded-md border border-line bg-surface-1 p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-sm font-medium text-ink-primary">Practice day</span>
+            {months.length > 0 && (
+              <select
+                aria-label="Month"
+                value={month ?? ""}
+                onChange={(e) => {
+                  setMonth(e.target.value);
+                  setDate(null);
+                }}
+                className="rounded-md border border-line bg-surface-2 px-2 py-1 text-sm text-ink-primary outline-none focus:border-accent"
+              >
+                {months.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          {!dates && !error && <p className="text-xs text-ink-muted">Loading practice days…</p>}
+          {dates && dates.length === 0 && <p className="text-xs text-ink-muted">No practice this month.</p>}
+          {dates && dates.length > 0 && (
+            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+              {dates.map((d) => (
+                <button
+                  key={d.date}
+                  onClick={() => setDate(d.date)}
+                  className={`rounded-md border px-2.5 py-1 text-left text-xs transition-colors ${
+                    d.date === date ? "border-accent bg-accent/10 text-ink-primary" : "border-line text-ink-secondary hover:border-accent/40"
+                  }`}
+                >
+                  {d.label.replace(/,\s*\d{4}$/, "")}
+                  {d.date === today && <span className="ml-1 text-accent">today</span>}
+                  <span className="ml-1 text-ink-muted">· {d.sessions}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {error && <div className="rounded-md border border-red-900/60 bg-red-950/30 p-3 text-sm text-red-300">{error}</div>}
+        {date && !day && !error && <p className="text-sm text-ink-muted">Loading sessions…</p>}
+
+        {day && (
+          <>
+            <div className="flex items-center justify-between text-xs text-ink-muted">
+              <span>
+                {day.sessions.length} of your sessions · {day.total} at the track
+              </span>
+              <button onClick={loadDay} className="hover:text-accent">
+                Refresh ↻
+              </button>
+            </div>
+            {txs.map((t) => (
+              <TxPractice
+                key={t.number}
+                t={t}
+                sessions={day.sessions.filter((s) => s.transponder === t.number)}
+                classBest={day.leaderboards}
+                selected={sel}
+                onSelect={(id) => {
+                  setSel(id);
+                  setTab("laps");
+                }}
+              />
+            ))}
+          </>
+        )}
+      </div>
+
+      {/* Right side */}
+      <div className="flex min-h-[70vh] flex-col overflow-hidden rounded-md border border-line bg-surface-1 lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]">
+        <div className="flex flex-wrap items-center gap-1 border-b border-line p-1">
+          {(
+            [
+              ["live", "Live timing"],
+              ["laps", "Session laps"],
+              ["board", "Day leaderboard"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={`rounded px-3 py-1 text-sm ${tab === k ? "bg-surface-2 text-ink-primary" : "text-ink-secondary hover:text-ink-primary"}`}
+            >
+              {label}
+            </button>
+          ))}
+          <a
+            href={
+              tab === "live"
+                ? `https://${trackSlug}.liverc.com/live/scoring/`
+                : selected && tab === "laps"
+                  ? `https://${trackSlug}.liverc.com/practice/?p=view_session&id=${selected.id}`
+                  : `https://${trackSlug}.liverc.com/practice/${date ? `?p=session_list&d=${date}` : ""}`
+            }
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto px-3 py-1 text-sm text-ink-muted hover:text-accent"
+          >
+            Open LiveRC ↗
+          </a>
+        </div>
+        {tab === "live" ? (
+          <iframe title="LiveRC live timing" src={`https://${trackSlug}.liverc.com/live/scoring/`} className="w-full flex-1 bg-white" />
+        ) : tab === "laps" ? (
+          <SessionLaps trackSlug={trackSlug} session={selected} />
+        ) : (
+          <Leaderboards boards={day?.leaderboards ?? []} myTx={myTx} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TxPractice({
+  t,
+  sessions,
+  classBest,
+  selected,
+  onSelect,
+}: {
+  t: Tx;
+  sessions: PracticeSession[];
+  classBest: { className: string; rows: LeaderRow[] }[];
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const myBest = best(sessions.map((s) => s.fast));
+  const bestAvg = best(sessions.map((s) => s.avg));
+  const laps = sessions.reduce((n, s) => n + s.laps, 0);
+  const cls = sessions[0]?.className;
+  const board = classBest.find((b) => b.className === cls);
+  const rank = board ? board.rows.findIndex((r) => r.transponder === t.number) + 1 : 0;
+  const top = board?.rows[0];
+
+  return (
+    <div className="rounded-md border border-line bg-surface-1 p-3">
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium text-ink-primary">{t.classLabel || cls || "Transponder"}</div>
+          <div className="truncate text-xs text-ink-muted">
+            <span className="font-mono">{t.number}</span>
+            {cls && t.classLabel && cls !== t.classLabel ? ` · ${cls}` : ""}
+            {t.carLabel ? ` · ${t.carLabel}` : ""}
+          </div>
+        </div>
+        {t.carModelId && (
+          <Link href={`/models/${t.carModelId}`} className="shrink-0 text-xs text-accent">
+            Setup ›
+          </Link>
+        )}
+      </div>
+
+      {sessions.length === 0 ? (
+        <p className="text-xs text-ink-muted">No sessions on this transponder that day.</p>
+      ) : (
+        <>
+          <div className="mb-2 grid grid-cols-4 gap-2 rounded bg-surface-2 p-2 text-center">
+            <Stat label="Best lap" value={myBest} accent />
+            <Stat label="Best avg" value={bestAvg} />
+            <Stat label="Laps" value={String(laps)} />
+            <Stat label="Class rank" value={rank ? `${rank}/${board!.rows.length}` : "–"} />
+          </div>
+          {top && top.transponder !== t.number && top.fast && myBest && (
+            <p className="mb-2 text-xs text-ink-muted">
+              Class best today: <span className="font-mono text-ink-secondary">{top.fast}</span> ({top.driver}),{" "}
+              <span className="font-mono text-warn">+{(lapSeconds(myBest) - lapSeconds(top.fast)).toFixed(3)}</span>
+            </p>
+          )}
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted">
+                <th className="py-1 font-normal">Time</th>
+                <th className="py-1 font-normal">Laps / length</th>
+                <th className="py-1 font-normal">Fast</th>
+                <th className="py-1 font-normal">Avg</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sessions.map((s) => (
+                <tr
+                  key={s.id}
+                  onClick={() => onSelect(s.id)}
+                  className={`cursor-pointer border-t border-line/60 hover:bg-surface-2 ${s.id === selected ? "bg-accent/10" : ""}`}
+                >
+                  <td className="py-1.5 text-ink-secondary">{s.timeLabel.replace(/:\d{2}([ap]m)$/, "$1")}</td>
+                  <td className="py-1.5 font-mono text-xs text-ink-secondary">
+                    {s.laps}
+                    {s.length ? ` / ${s.length}` : ""}
+                  </td>
+                  <td className={`py-1.5 font-mono text-xs ${s.fast === myBest ? "text-accent" : "text-ink-primary"}`}>{s.fast ?? "–"}</td>
+                  <td className="py-1.5 font-mono text-xs text-ink-secondary">{s.avg ?? "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-1 text-[11px] text-ink-muted">Tap a session to see its laps.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, accent }: { label: string; value: string | null; accent?: boolean }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wide text-ink-muted">{label}</div>
+      <div className={`font-mono text-sm ${accent ? "text-accent" : "text-ink-primary"}`}>{value ?? "–"}</div>
+    </div>
+  );
+}
+
+function SessionLaps({ trackSlug, session }: { trackSlug: string; session: PracticeSession | null }) {
+  const [d, setD] = useState<PracticeDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setD(null);
+    setError(null);
+    if (!session) return;
+    const ac = new AbortController();
+    fetch(`/api/liverc/practice-session?track=${trackSlug}&id=${session.id}`, { signal: ac.signal })
+      .then((r) => r.json())
+      .then((x) => (x.error ? setError(x.error) : setD(x)))
+      .catch(() => {});
+    return () => ac.abort();
+  }, [session, trackSlug]);
+
+  if (!session) return <p className="p-4 text-sm text-ink-muted">Pick one of your sessions on the left to see its laps.</p>;
+  if (error) return <p className="p-4 text-sm text-red-300">{error}</p>;
+  if (!d) return <p className="p-4 text-sm text-ink-muted">Loading laps…</p>;
+
+  const secs = d.lapList.map((l) => lapSeconds(l.time));
+  const valid = d.lapList.filter((l) => !l.invalid).map((l) => lapSeconds(l.time)).sort((a, b) => a - b);
+  const lo = valid[0] ?? 0;
+  const median = valid[Math.floor(valid.length / 2)] ?? lo;
+  const hi = Math.max(lo + 0.5, median * 1.35);
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto bg-surface-0 p-3">
+      <div className="mb-3 text-sm text-ink-primary">
+        {session.className} <span className="text-ink-muted">· {d.start ?? session.timeLabel}{d.end ? ` – ${d.end}` : ""}</span>
+      </div>
+      <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+        {(
+          [
+            ["Laps", d.laps != null ? String(d.laps) : null],
+            ["Length", d.length],
+            ["Fastest", d.fastest],
+            ["Top 3 consec", d.top3],
+            ["Consistency", d.consistency],
+            ["Avg", d.avg],
+            ["Top 5 avg", d.top5],
+            ["Top 10 avg", d.top10],
+            ["Top 15 avg", d.top15],
+            ["Std dev", d.stdDev],
+          ] as const
+        ).map(([k, v]) => (
+          <div key={k} className="rounded border border-line bg-surface-1 px-2 py-1.5">
+            <div className="text-[10px] uppercase tracking-wide text-ink-muted">{k}</div>
+            <div className={`font-mono text-sm ${k === "Fastest" ? "text-accent" : "text-ink-primary"}`}>{v ?? "–"}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Lap chart: shorter bar = faster lap */}
+      {d.lapList.length > 0 && (
+        <div className="mb-3 rounded border border-line bg-surface-1 p-2">
+          <div className="mb-1 flex justify-between text-[10px] uppercase tracking-wide text-ink-muted">
+            <span>Lap times</span>
+            <span>
+              {lo.toFixed(2)}s – {hi.toFixed(2)}s{d.validRange ? ` · valid ${d.validRange}` : ""}
+            </span>
+          </div>
+          <div className="flex h-32 items-end gap-px" role="img" aria-label="Lap time chart">
+            {d.lapList.map((l, i) => {
+              const s = secs[i];
+              const h = Math.max(4, Math.min(100, ((Math.min(s, hi) - lo * 0.9) / (hi - lo * 0.9)) * 100));
+              return (
+                <div
+                  key={l.n}
+                  title={`Lap ${l.n}: ${l.time}${l.invalid ? " (invalid)" : ""}`}
+                  className={`flex-1 rounded-t-sm ${l.fast ? "bg-accent" : l.invalid || s > hi ? "bg-ink-muted/40" : "bg-ink-secondary/60"}`}
+                  style={{ height: `${h}%` }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-x-4 gap-y-0.5 font-mono text-xs sm:grid-cols-4">
+        {d.lapList.map((l) => (
+          <div key={l.n} className={`flex justify-between ${l.fast ? "text-accent" : l.invalid ? "text-ink-muted line-through" : "text-ink-secondary"}`}>
+            <span className="text-ink-muted">L{l.n}</span>
+            <span>{l.time}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Leaderboards({ boards, myTx }: { boards: { className: string; rows: LeaderRow[] }[]; myTx: Set<string> }) {
+  if (!boards.length) return <p className="p-4 text-sm text-ink-muted">Your classes that day will show here once you have sessions.</p>;
+  return (
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-surface-0 p-3">
+      {boards.map((b) => (
+        <div key={b.className} className="overflow-hidden rounded-md border border-line bg-surface-1">
+          <div className="px-3 py-2 text-sm font-medium text-ink-primary">
+            {b.className} <span className="text-xs font-normal text-ink-muted">· best lap of the day</span>
+          </div>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-y border-line text-left text-[11px] uppercase tracking-wide text-ink-muted">
+                <th className="w-10 px-3 py-1 font-normal">#</th>
+                <th className="py-1 font-normal">Driver</th>
+                <th className="py-1 font-normal">Best lap</th>
+                <th className="py-1 font-normal">Sessions</th>
+                <th className="py-1 pr-3 font-normal">Laps</th>
+              </tr>
+            </thead>
+            <tbody>
+              {b.rows.map((r, i) => {
+                const me = myTx.has(r.transponder);
+                return (
+                  <tr key={`${r.transponder}-${r.driver}`} className={`border-b border-line/60 last:border-0 ${me ? "bg-accent/15" : ""}`}>
+                    <td className="px-3 py-1.5 text-ink-muted">{i + 1}</td>
+                    <td className={`py-1.5 ${me ? "font-medium text-accent" : "text-ink-primary"}`}>{r.driver}</td>
+                    <td className="py-1.5 font-mono text-xs text-ink-primary">{r.fast ?? "–"}</td>
+                    <td className="py-1.5 text-ink-secondary">{r.sessions}</td>
+                    <td className="py-1.5 pr-3 text-ink-secondary">{r.laps}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+}
