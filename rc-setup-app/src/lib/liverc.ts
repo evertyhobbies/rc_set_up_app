@@ -136,3 +136,111 @@ export async function fetchEntryList(slug: string, eventId: string) {
 export function trackUrl(slug: string, path = "") {
   return `https://${slug}.liverc.com/${path}`;
 }
+
+// ---------------------------------------------------------------------------
+// Race day: event page (heat sheets + completed races) and heat sheets
+
+export type HeatSheetRef = { id: string; name: string; order: number };
+export type Completed = { raceNo: number | null; name: string; at: string | null }; // at: local wall clock "YYYY-MM-DDTHH:MM"
+export type HsDriver = { carNo: string; driver: string; transponder: string };
+export type HsRace = {
+  raceNo: number;
+  className: string;
+  heat: string | null; // "Heat 1/3", "A-Main", "A2-Main"…
+  lengthSec: number | null;
+  status: "complete" | "pending" | "other";
+  statusText: string;
+  resultId: string | null;
+  drivers: HsDriver[];
+};
+
+const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+/** "Dec 6, 2026 at 1:53pm" → "2026-12-06T13:53" (the track's local time). */
+export function wallClock(s: string): string | null {
+  const m = s.match(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),\s*(\d{4})\s+at\s+(\d{1,2}):(\d{2})\s*([ap])m/i);
+  if (!m) return null;
+  const mo = MONTHS[m[1].toLowerCase()];
+  if (!mo) return null;
+  let h = Number(m[4]) % 12;
+  if (m[6].toLowerCase() === "p") h += 12;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${m[3]}-${p(mo)}-${p(Number(m[2]))}T${p(h)}:${m[5]}`;
+}
+
+/** Order rounds as they're run: qualifier/practice rounds by number, then mains. */
+function roundOrder(name: string, idx: number) {
+  if (/main/i.test(name)) return 1000 + idx;
+  const n = name.match(/round\s*(\d+)/i);
+  return n ? Number(n[1]) : 500 - idx;
+}
+
+export function parseEventPage(html: string): { heatSheets: HeatSheetRef[]; completed: Completed[] } {
+  const heatSheets: HeatSheetRef[] = [];
+  let i = 0;
+  for (const m of html.matchAll(/view_heat_sheet(?:&amp;|&)id=(\d+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const name = text(m[2]);
+    heatSheets.push({ id: m[1], name, order: roundOrder(name, i++) });
+  }
+  heatSheets.sort((a, b) => a.order - b.order);
+  const completed: Completed[] = [];
+  for (const m of html.matchAll(/view_race_result(?:&amp;|&)id=\d+"[^>]*>([\s\S]*?)<\/a>\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/g)) {
+    const name = text(m[1]);
+    const no = name.match(/^Race\s+(\d+)/i);
+    completed.push({ raceNo: no ? Number(no[1]) : null, name, at: wallClock(text(m[2])) });
+  }
+  return { heatSheets, completed };
+}
+
+function lengthSec(s: string): number | null {
+  const m = s.match(/(\d+):(\d{2})/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+export function parseHeatSheet(html: string): HsRace[] {
+  const races: HsRace[] = [];
+  for (const block of html.split(/<div class="race_num"/).slice(1)) {
+    const no = block.match(/^[^>]*>\s*(\d+)\s*</);
+    const header = block.match(/class="class_header">([\s\S]*?)<\/span>/);
+    if (!no || !header) continue;
+    const full = text(header[1]);
+    let className = full;
+    let heat: string | null = null;
+    const h = full.match(/^(.*?)\s*\(((?:Heat|Group|Flight)[^)]*)\)\s*$/i) ?? full.match(/^(.*?)\s+([A-Z]\d*-Main)\s*$/);
+    if (h) {
+      className = h[1].trim();
+      heat = h[2].trim();
+    }
+    const len = block.match(/class="race_length">([\s\S]*?)<\/span>/);
+    const st = block.match(/class="race_status">([\s\S]*?)<\/span>\s*<\/div>/) ?? block.match(/class="race_status">([\s\S]*?)<\/span>/);
+    const statusText = st ? text(st[1]).replace(/^Status:\s*/i, "").replace(/\s*\(\s*View Results\s*\)\s*/i, "") : "";
+    const result = block.match(/view_race_result(?:&amp;|&)id=(\d+)/);
+    const drivers: HsDriver[] = [];
+    for (const r of block.matchAll(/<tr>\s*<td>[^<]*<\/td>\s*<td>\s*<span class="car_num">([^<]*)<\/span>([\s\S]*?)<\/td>([\s\S]*?)<\/tr>/g)) {
+      const cells = [...r[3].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => text(c[1]));
+      const tx = cells.find((c) => /^\d{5,10}$/.test(c.replace(/\s/g, ""))) ?? "";
+      drivers.push({ carNo: text(r[1]), driver: text(r[2]), transponder: tx.replace(/\D/g, "") });
+    }
+    races.push({
+      raceNo: Number(no[1]),
+      className,
+      heat,
+      lengthSec: len ? lengthSec(text(len[1])) : null,
+      status: /complete/i.test(statusText) ? "complete" : /not yet run/i.test(statusText) ? "pending" : "other",
+      statusText,
+      resultId: result ? result[1] : null,
+      drivers,
+    });
+  }
+  return races;
+}
+
+export async function fetchEventPage(slug: string, eventId: string) {
+  if (!isSlug(slug) || !/^\d+$/.test(eventId)) throw new Error("Bad track or event");
+  return parseEventPage(await get(`https://${slug}.liverc.com/results/?p=view_event&id=${eventId}`, 15));
+}
+
+export async function fetchHeatSheet(slug: string, id: string) {
+  if (!isSlug(slug) || !/^\d+$/.test(id)) throw new Error("Bad heat sheet");
+  return parseHeatSheet(await get(`https://${slug}.liverc.com/results/?p=view_heat_sheet&id=${id}`, 15));
+}

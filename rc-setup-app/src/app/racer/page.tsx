@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
-import { getRacerSettings, listTransponders } from "@/lib/racer";
+import { RaceDashboard } from "@/components/racer/RaceDashboard";
+import { getRacerSettings, listTransponders, modelChoices } from "@/lib/racer";
 
 export const dynamic = "force-dynamic";
 
@@ -10,12 +11,13 @@ export const dynamic = "force-dynamic";
  */
 export default async function RacerPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
   const { mode = "race" } = await searchParams;
-  const [s, txs] = await Promise.all([getRacerSettings(), listTransponders()]);
+  const [s, txs, models] = await Promise.all([getRacerSettings(), listTransponders(), modelChoices()]);
+  const carLabel = new Map(models.map((m) => [m.id, m.label]));
   const active = txs.filter((t) => t.active);
   const ready = !!(s.trackSlug && s.eventId && active.length);
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl bg-surface-0 px-5 py-8">
+    <main className="mx-auto min-h-screen max-w-7xl bg-surface-0 px-5 py-8">
       <PageHeader
         title="Racer Dashboard"
         sub={s.trackName ? `${s.trackName}${s.eventName ? ` · ${s.eventName}` : ""}` : "No track picked yet"}
@@ -55,9 +57,17 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
           <Link href="/racer/settings" className={btnPrimary}>Open timing settings</Link>
         </div>
       ) : (
-        <div className="rounded-md border border-dashed border-line p-8 text-center text-sm text-ink-secondary">
-          Following {active.length} transponder{active.length === 1 ? "" : "s"}. Your heats, countdowns and the LiveRC live feed come next.
-        </div>
+        <RaceDashboard
+          trackSlug={s.trackSlug!}
+          eventId={s.eventId!}
+          timers={{ turnaroundSec: s.turnaroundSec, alertMin: s.alertMin, tireSauceMin: s.tireSauceMin }}
+          txs={active.map((t) => ({
+            number: t.number,
+            classLabel: t.classLabel,
+            carModelId: t.carModelId,
+            carLabel: t.carModelId ? carLabel.get(t.carModelId) ?? null : null,
+          }))}
+        />
       )}
     </main>
   );
