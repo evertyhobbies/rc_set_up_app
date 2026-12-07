@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
+import { NavBar } from "@/components/NavBar";
+import { currentUser } from "@/lib/currentUser";
 
 const sans = IBM_Plex_Sans({
   subsets: ["latin"],
@@ -19,10 +21,15 @@ export const metadata: Metadata = {
   description: "Base and race-day setups for your RC cars",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Signed-out pages (login) render without the user
+  const me = await currentUser().catch(() => null);
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
-      <body className="font-sans">{children}</body>
+      <body className="bg-surface-0 font-sans">
+        {me && <NavBar name={me.name ?? me.email} image={me.image} />}
+        {children}
+      </body>
     </html>
   );
 }

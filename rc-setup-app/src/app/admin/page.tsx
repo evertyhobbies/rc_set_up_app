@@ -36,7 +36,7 @@ export default async function AdminPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-8">
-      <PageHeader title="Admin" back="/" />
+      <PageHeader title="App setup" sub="Your transponders, the model database and who can sign in" />
 
       <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-muted">My racing info</h2>
       <div className="mb-8 grid gap-2 sm:grid-cols-2">

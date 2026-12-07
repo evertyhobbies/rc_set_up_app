@@ -41,7 +41,7 @@ export default async function FilesPage() {
       )}
       <div className="space-y-5">
         {[...byModel.entries()].map(([modelId, list]) => (
-          <section key={modelId}>
+          <section key={modelId} id={modelId} className="scroll-mt-20">
             <div className="mb-2 flex items-baseline justify-between gap-3">
               <h2 className="text-sm font-medium text-ink-primary">{info.get(modelId)?.model}</h2>
               <div className="flex gap-3">
