@@ -192,19 +192,21 @@ function insights(
   const out: Insight[] = [];
   if (ss.length < 2) return out;
 
-  // 1. Pace trend over the last runs (top-5 average is steadier than a single fast lap)
-  const lastN = ss.slice(-15);
-  const pace = lastN.map((s) => (Number.isFinite(s.top5) ? s.top5 : s.best));
-  const sl = slope(pace);
+  // 1. Pace trend: day to day once there are 3+ practice days (each day's best top-5), else run to run
+  const byDay = days.length >= 3;
+  const pts = byDay ? days.slice(-8).map((d) => d.top5) : ss.slice(-15).map((s) => (Number.isFinite(s.top5) ? s.top5 : s.best));
+  const unit = byDay ? "practice days" : "runs";
+  const sl = slope(pts);
   if (Number.isFinite(sl)) {
-    const change = sl * (lastN.length - 1);
+    const change = sl * (pts.length - 1);
     if (Math.abs(change) >= 0.05)
       out.push({
         tone: change < 0 ? "good" : "bad",
         title: change < 0 ? "Pace is trending faster" : "Pace is trending slower",
-        detail: `Across your last ${lastN.length} runs your top-5 average has ${change < 0 ? "dropped" : "risen"} by about ${f2(Math.abs(change))}s.`,
+        detail: `Across your last ${pts.length} ${unit} your ${byDay ? "best top-5 average of the day" : "top-5 average"} has ${change < 0 ? "dropped" : "risen"} by about ${f2(Math.abs(change))}s.`,
       });
-    else out.push({ tone: "neutral", title: "Pace is flat", detail: `Your top-5 average has held within ${f2(Math.abs(change))}s across your last ${lastN.length} runs.` });
+    else
+      out.push({ tone: "neutral", title: "Pace is flat", detail: `Your top-5 average has held within ${f2(Math.abs(change))}s across your last ${pts.length} ${unit}.` });
   }
 
   // 2. Personal best
