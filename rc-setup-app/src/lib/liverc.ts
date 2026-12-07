@@ -140,9 +140,9 @@ export function trackUrl(slug: string, path = "") {
 // ---------------------------------------------------------------------------
 // Race day: event page (heat sheets + completed races) and heat sheets
 
-export type HeatSheetRef = { id: string; name: string; order: number };
+export type HeatSheetRef = { id: string; name: string; order: number; listIdx: number }; // listIdx: position as LiveRC lists it
 export type Completed = { raceNo: number | null; name: string; at: string | null }; // at: local wall clock "YYYY-MM-DDTHH:MM"
-export type HsDriver = { carNo: string; driver: string; transponder: string };
+export type HsDriver = { pos: string; carNo: string; driver: string; transponder: string; seed: string | null; seedResult: string | null };
 export type HsRace = {
   raceNo: number;
   className: string;
@@ -151,6 +151,7 @@ export type HsRace = {
   status: "complete" | "pending" | "other";
   statusText: string;
   resultId: string | null;
+  color: string | null; // LiveRC's race-number badge colour
   drivers: HsDriver[];
 };
 
@@ -180,7 +181,8 @@ export function parseEventPage(html: string): { heatSheets: HeatSheetRef[]; comp
   let i = 0;
   for (const m of html.matchAll(/view_heat_sheet(?:&amp;|&)id=(\d+)"[^>]*>([\s\S]*?)<\/a>/g)) {
     const name = text(m[2]);
-    heatSheets.push({ id: m[1], name, order: roundOrder(name, i++) });
+    heatSheets.push({ id: m[1], name, order: roundOrder(name, i), listIdx: i });
+    i++;
   }
   heatSheets.sort((a, b) => a.order - b.order);
   const completed: Completed[] = [];
@@ -216,10 +218,17 @@ export function parseHeatSheet(html: string): HsRace[] {
     const statusText = st ? text(st[1]).replace(/^Status:\s*/i, "").replace(/\s*\(\s*View Results\s*\)\s*/i, "") : "";
     const result = block.match(/view_race_result(?:&amp;|&)id=(\d+)/);
     const drivers: HsDriver[] = [];
-    for (const r of block.matchAll(/<tr>\s*<td>[^<]*<\/td>\s*<td>\s*<span class="car_num">([^<]*)<\/span>([\s\S]*?)<\/td>([\s\S]*?)<\/tr>/g)) {
-      const cells = [...r[3].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => text(c[1]));
-      const tx = cells.find((c) => /^\d{5,10}$/.test(c.replace(/\s/g, ""))) ?? "";
-      drivers.push({ carNo: text(r[1]), driver: text(r[2]), transponder: tx.replace(/\D/g, "") });
+    for (const r of block.matchAll(/<tr>\s*<td>([^<]*)<\/td>\s*<td>\s*<span class="car_num">([^<]*)<\/span>([\s\S]*?)<\/td>([\s\S]*?)<\/tr>/g)) {
+      const cells = [...r[4].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => text(c[1]));
+      const ti = cells.findIndex((c) => /^\d{5,10}$/.test(c.replace(/\s/g, "")));
+      drivers.push({
+        pos: text(r[1]),
+        carNo: text(r[2]),
+        driver: text(r[3]),
+        transponder: ti >= 0 ? cells[ti].replace(/\D/g, "") : "",
+        seed: ti >= 0 ? cells[ti + 1] || null : null,
+        seedResult: ti >= 0 ? cells[ti + 2] || null : null,
+      });
     }
     races.push({
       raceNo: Number(no[1]),
@@ -229,6 +238,7 @@ export function parseHeatSheet(html: string): HsRace[] {
       status: /complete/i.test(statusText) ? "complete" : /not yet run/i.test(statusText) ? "pending" : "other",
       statusText,
       resultId: result ? result[1] : null,
+      color: block.match(/^[^>]*background:\s*(#[0-9a-f]{3,8})/i)?.[1] ?? null,
       drivers,
     });
   }

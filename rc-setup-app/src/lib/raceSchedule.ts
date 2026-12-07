@@ -38,6 +38,7 @@ export type MyResult = {
 export type Schedule = {
   fetchedAt: string;
   rounds: string[];
+  heatSheets: { id: string; name: string }[]; // in LiveRC's list order (latest round first)
   lastCompletedAt: string | null; // track-local wall clock "YYYY-MM-DDTHH:MM"
   lastCompletedName: string | null;
   queue: QueueRace[];
@@ -132,6 +133,7 @@ export async function buildSchedule(slug: string, eventId: string, txs: string[]
   return {
     fetchedAt: new Date().toISOString(),
     rounds: page.heatSheets.map((h) => h.name),
+    heatSheets: [...page.heatSheets].sort((a, b) => a.listIdx - b.listIdx).map((h) => ({ id: h.id, name: h.name })),
     lastCompletedAt: latest?.at ?? null,
     lastCompletedName: latest?.name ?? null,
     queue,
