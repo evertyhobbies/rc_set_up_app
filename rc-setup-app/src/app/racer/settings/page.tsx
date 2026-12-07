@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
+import { TimerSettings } from "@/components/racer/TimerSettings";
 import { TimingSettings } from "@/components/racer/TimingSettings";
 import { getRacerSettings, listTransponders, modelChoices } from "@/lib/racer";
 
@@ -33,9 +34,9 @@ export default async function RacerSettingsPage({ searchParams }: { searchParams
       </nav>
 
       {tab === "timer" ? (
-        <div className="rounded-md border border-dashed border-line p-6 text-center text-sm text-ink-secondary">
-          Timer settings (race alert, turnaround time, tire sauce timer) come in the next step.
-        </div>
+        <TimerSettings
+          initial={{ turnaroundSec: settings.turnaroundSec, alertMin: settings.alertMin, tireSauceMin: settings.tireSauceMin }}
+        />
       ) : (
         <TimingSettings
           settings={settings}

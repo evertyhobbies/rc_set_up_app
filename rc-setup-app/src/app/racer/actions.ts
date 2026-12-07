@@ -87,3 +87,16 @@ export async function deleteTransponder(id: string) {
   refresh();
   return { ok: true };
 }
+
+/** Timer settings: turnaround between races, race alert, tire sauce timer (null/0 = off). */
+export async function saveTimers(v: { turnaroundSec: number; alertMin: number; tireSauceMin: number | null }) {
+  const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
+  if (![v.turnaroundSec, v.alertMin].every(Number.isFinite)) return { error: "Enter numbers" };
+  await upsert({
+    turnaroundSec: clamp(v.turnaroundSec, 0, 900),
+    alertMin: clamp(v.alertMin, 0, 60),
+    tireSauceMin: v.tireSauceMin && Number.isFinite(v.tireSauceMin) ? clamp(v.tireSauceMin, 1, 120) : null,
+  });
+  refresh();
+  return { ok: true };
+}
