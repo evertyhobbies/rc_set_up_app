@@ -1,4 +1,4 @@
-import { fetchEventPage, fetchHeatSheet, type HsRace } from "./liverc";
+import { fetchEventPage, fetchHeatSheet, fetchRaceResult, type HsRace } from "./liverc";
 
 /** A race still to run, in the order the track will run it. */
 export type QueueRace = {
@@ -23,6 +23,16 @@ export type MyRace = {
   state: "upcoming" | "done" | "skipped";
   resultId: string | null;
   queueIndex: number | null; // position in `queue` when upcoming
+  result: MyResult | null; // for finished races
+};
+
+export type MyResult = {
+  pos: number;
+  of: number;
+  lapsTime: string | null;
+  fastLap: string | null;
+  fastLapNo: number | null;
+  consistency: string | null;
 };
 
 export type Schedule = {
@@ -91,8 +101,31 @@ export async function buildSchedule(slug: string, eventId: string, txs: string[]
         state: f.r.status === "complete" ? "done" : qi !== null ? "upcoming" : "skipped",
         resultId: f.r.resultId,
         queueIndex: qi,
+        result: null,
       });
     }
+  }
+
+  // Finishing place and lap stats for my finished races (car # is per race, so match on it, then on name)
+  const ids = [...new Set(mine.filter((m) => m.state === "done" && m.resultId).map((m) => m.resultId!))];
+  const results = new Map(
+    await Promise.all(ids.map(async (id) => [id, await fetchRaceResult(slug, id).catch(() => null)] as const)),
+  );
+  for (const m of mine) {
+    const res = m.resultId ? results.get(m.resultId) : null;
+    if (!res) continue;
+    const row =
+      res.rows.find((r) => r.carNo && r.carNo === m.carNo) ??
+      res.rows.find((r) => r.driver.toUpperCase() === m.driver.toUpperCase());
+    if (row)
+      m.result = {
+        pos: row.pos,
+        of: res.entrants,
+        lapsTime: row.lapsTime,
+        fastLap: row.fastLap,
+        fastLapNo: row.fastLapNo,
+        consistency: row.consistency,
+      };
   }
 
   const latest = page.completed.filter((c) => c.at).sort((a, b) => (a.at! < b.at! ? 1 : -1))[0];

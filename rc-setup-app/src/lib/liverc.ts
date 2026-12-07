@@ -43,7 +43,7 @@ export function decode(s: string) {
 }
 
 function text(html: string) {
-  return decode(html.replace(/<span class="hidden">[\s\S]*?<\/span>/g, "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  return decode(html.replace(/<(span|div) class="hidden">[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 }
 
 // ---------------------------------------------------------------------------
@@ -243,4 +243,58 @@ export async function fetchEventPage(slug: string, eventId: string) {
 export async function fetchHeatSheet(slug: string, id: string) {
   if (!isSlug(slug) || !/^\d+$/.test(id)) throw new Error("Bad heat sheet");
   return parseHeatSheet(await get(`https://${slug}.liverc.com/results/?p=view_heat_sheet&id=${id}`, 15));
+}
+
+// ---------------------------------------------------------------------------
+// Race result: finishing order with lap stats
+
+export type ResultRow = {
+  pos: number;
+  carNo: string;
+  driver: string;
+  lapsTime: string | null; // "57/8:07.379"
+  fastLap: string | null; // "8.227"
+  fastLapNo: number | null; // lap it was set on
+  avgLap: string | null;
+  consistency: string | null; // "94.12%"
+};
+
+export function parseRaceResult(html: string): { rows: ResultRow[]; entrants: number } {
+  const tbody = html.match(/<tbody>([\s\S]*?)<\/tbody>/);
+  if (!tbody) return { rows: [], entrants: 0 };
+  // Column names from the header row that starts with "Pos"
+  const ths = [...html.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => text(m[1]).toLowerCase());
+  const start = ths.indexOf("pos");
+  const cols = start >= 0 ? ths.slice(start, ths.indexOf("pos", start + 1) > 0 ? ths.indexOf("pos", start + 1) : undefined) : [];
+  const col = (re: RegExp) => cols.findIndex((c) => re.test(c));
+  const iLaps = col(/laps\/time/);
+  const iFast = col(/^fastest lap/);
+  const iAvg = col(/^avg lap/);
+  const iCons = col(/consistency/);
+  const rows: ResultRow[] = [];
+  for (const r of tbody[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const raw = [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]);
+    if (raw.length < 3) continue;
+    const car = raw[1].match(/class="car_num">([^<]*)</);
+    const name = raw[1].match(/class="driver_name">([\s\S]*?)<\/span>/);
+    const cell = (i: number) => (i >= 0 && raw[i] !== undefined ? text(raw[i]) || null : null);
+    const fast = iFast >= 0 ? raw[iFast]?.match(/^\s*([\d:.]+)\s*(?:<sup>(\d+)<\/sup>)?/) : null;
+    rows.push({
+      pos: Number(text(raw[0])) || rows.length + 1,
+      carNo: car ? text(car[1]) : "",
+      driver: name ? text(name[1]) : text(raw[1]).replace(/View Laps/i, "").trim(),
+      lapsTime: cell(iLaps),
+      fastLap: fast ? fast[1] : null,
+      fastLapNo: fast?.[2] ? Number(fast[2]) : null,
+      avgLap: cell(iAvg),
+      consistency: cell(iCons),
+    });
+  }
+  return { rows, entrants: rows.length };
+}
+
+export async function fetchRaceResult(slug: string, id: string) {
+  if (!isSlug(slug) || !/^\d+$/.test(id)) throw new Error("Bad race result");
+  // Finished results don't change, so these can be cached for a while
+  return parseRaceResult(await get(`https://${slug}.liverc.com/results/?p=view_race_result&id=${id}`, 600));
 }

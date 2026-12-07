@@ -317,24 +317,16 @@ function TxCard({
           {races.map((r) => {
             const start = startOf(r);
             return (
-              <li key={r.key} className={`flex items-center justify-between gap-2 py-1.5 ${r.key === nextKey ? "text-ink-primary" : ""}`}>
+              <li
+                key={r.key}
+                className={`flex justify-between gap-2 py-1.5 ${r.state === "done" && r.result ? "flex-col" : "items-center"} ${r.key === nextKey ? "text-ink-primary" : ""}`}
+              >
                 <span className={r.state === "done" ? "text-ink-muted" : "text-ink-secondary"}>
                   {shortRound(r.round)} · R{r.raceNo}
                   {r.heat ? ` · ${r.heat}` : ""}
                 </span>
                 {r.state === "done" ? (
-                  r.resultId ? (
-                    <a
-                      href={`https://${trackSlug}.liverc.com/results/?p=view_race_result&id=${r.resultId}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs text-ink-muted hover:text-accent"
-                    >
-                      Done · results ↗
-                    </a>
-                  ) : (
-                    <span className="text-xs text-ink-muted">Done</span>
-                  )
+                  <DoneStats r={r} trackSlug={trackSlug} />
                 ) : r.state === "skipped" ? (
                   <span className="text-xs text-warn">Not run yet, may be re-run</span>
                 ) : (
@@ -346,5 +338,49 @@ function TxCard({
         </ul>
       )}
     </div>
+  );
+}
+
+const ordinal = (n: number) => {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
+};
+
+function DoneStats({ r, trackSlug }: { r: MyRace; trackSlug: string }) {
+  const href = r.resultId ? `https://${trackSlug}.liverc.com/results/?p=view_race_result&id=${r.resultId}` : null;
+  if (!r.result) {
+    return href ? (
+      <a href={href} target="_blank" rel="noreferrer" className="text-xs text-ink-muted hover:text-accent">
+        Done · results ↗
+      </a>
+    ) : (
+      <span className="text-xs text-ink-muted">Done</span>
+    );
+  }
+  const x = r.result;
+  return (
+    <a
+      href={href ?? undefined}
+      target="_blank"
+      rel="noreferrer"
+      className="group grid w-full grid-cols-[3.5rem_1fr_1fr_4rem] items-baseline gap-x-2"
+      title="Open results on LiveRC"
+    >
+      <span className="text-[10px] uppercase text-ink-muted">Place</span>
+      <span className="text-[10px] uppercase text-ink-muted">Laps/Time</span>
+      <span className="text-[10px] uppercase text-ink-muted">Fast lap</span>
+      <span className="text-[10px] uppercase text-ink-muted">Consist.</span>
+      <span className={`font-mono text-sm ${x.pos === 1 ? "text-warn" : "text-ink-primary"} group-hover:text-accent`}>
+        {ordinal(x.pos)}
+        <span className="text-ink-muted">/{x.of}</span>
+      </span>
+      <span className="font-mono text-sm text-ink-secondary">{x.lapsTime ?? "–"}</span>
+      <span className="font-mono text-sm text-ink-secondary">
+        {x.fastLap ?? "–"}
+        {x.fastLapNo ? <span className="text-[10px] text-ink-muted"> L{x.fastLapNo}</span> : null}
+      </span>
+      <span className="font-mono text-sm text-ink-secondary">{x.consistency ?? "–"}</span>
+    </a>
   );
 }
