@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { sheetPages } from "@/db/schema";
+import { canEditTemplate, canSeeTemplate } from "@/lib/currentUser";
 import { isUuid } from "@/lib/rows";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ async function target(params: Ctx["params"]) {
 export async function GET(req: NextRequest, { params }: Ctx) {
   const where = await target(params);
   if (!where) return NextResponse.json({ error: "Bad id" }, { status: 400 });
+  if (!(await canSeeTemplate((await params).templateId))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const [row] = await db.select({ mime: sheetPages.mime, b64: sheetPages.imageB64 }).from(sheetPages).where(where);
   if (!row?.b64) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const etag = `"${createHash("sha1").update(row.b64).digest("hex").slice(0, 16)}"`;
@@ -34,6 +36,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 export async function PUT(req: NextRequest, { params }: Ctx) {
   const where = await target(params);
   if (!where) return NextResponse.json({ error: "Bad id" }, { status: 400 });
+  if (!(await canEditTemplate((await params).templateId))) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
   const mime = req.headers.get("content-type") ?? "";
   if (!/^image\/(jpeg|png|webp)$/.test(mime)) return NextResponse.json({ error: "Upload a JPEG, PNG or WebP" }, { status: 400 });
   const buf = Buffer.from(await req.arrayBuffer());

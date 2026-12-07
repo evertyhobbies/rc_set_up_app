@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { rows } from "@/lib/rows";
+import { currentUser } from "@/lib/currentUser";
 import { PageHeader } from "@/components/PageHeader";
 
 export const dynamic = "force-dynamic";
@@ -20,16 +21,18 @@ type Row = {
 
 /** Admin: the model database. One row per model/year. */
 export default async function AdminPage() {
+  const me = await currentUser();
   const models = await rows<Row>(sql`
     SELECT m.id, m.manufacturer, m.name, m.car_class, m.scale, m.downloads_url,
            EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND t.sheet_name IS NOT NULL) AS has_sheet,
            (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id) AS files,
-           (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id AND s.version_no IS NOT NULL) AS versions,
+           (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${me.id} AND s.version_no IS NOT NULL) AS versions,
            (SELECT count(*)::int FROM summary_slots ss JOIN setup_templates t ON t.id = ss.template_id WHERE t.car_model_id = m.id) AS slots
       FROM car_models m
+     WHERE ${me.role === "admin" ? sql`(m.owner_id IS NULL OR m.owner_id = ${me.id})` : sql`m.owner_id = ${me.id}`}
      ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST`);
   const [tx] = await rows<{ n: number; aliases: string | null }>(sql`
-    SELECT count(*)::int AS n, string_agg(coalesce(class_label, number), ' · ' ORDER BY sort_order) AS aliases FROM transponders`);
+    SELECT count(*)::int AS n, string_agg(coalesce(class_label, number), ' · ' ORDER BY sort_order) AS aliases FROM transponders WHERE user_id = ${me.id}`);
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-8">
@@ -48,7 +51,9 @@ export default async function AdminPage() {
         </Link>
       </div>
 
-      <h2 className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-muted">Model database</h2>
+      <h2 className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-muted">
+        {me.role === "admin" ? "Model database (system)" : "My models"}
+      </h2>
       <p className="mb-3 text-sm text-ink-secondary">Setup sheets, files and summary layouts per model/year</p>
       <Link
         href="/models/new?admin=1"

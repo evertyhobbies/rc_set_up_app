@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { carModels } from "@/db/schema";
 import { isUuid } from "@/lib/rows";
 import { templateForModel } from "@/lib/templates";
+import { canSeeModel } from "@/lib/currentUser";
 import { createVersion, writeSheetValues } from "@/lib/modelSetups";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     if (!isUuid(id)) return NextResponse.json({ error: "Bad model" }, { status: 400 });
     const [model] = await db.select().from(carModels).where(eq(carModels.id, id));
-    if (!model) return NextResponse.json({ error: "Model not found" }, { status: 404 });
+    if (!model || !(await canSeeModel(model.id))) return NextResponse.json({ error: "Model not found" }, { status: 404 });
     const b = await req.json();
     const values = b.values && typeof b.values === "object" ? (b.values as Record<string, string>) : {};
     if (!Object.keys(values).length) return NextResponse.json({ error: "No values to import" }, { status: 400 });

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { rows, isUuid } from "@/lib/rows";
 import { PageHeader } from "@/components/PageHeader";
+import { canEditTemplate } from "@/lib/currentUser";
 import { MapRow, type Choice } from "@/components/MapRow";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export default async function MapPage({
 }) {
   const { templateId } = await params;
   const { car } = await searchParams;
-  if (!isUuid(templateId)) notFound();
+  if (!isUuid(templateId) || !(await canEditTemplate(templateId))) notFound();
 
   const [template] = await rows<{ name: string; sheet_name: string | null }>(
     sql`SELECT name, sheet_name FROM setup_templates WHERE id = ${templateId}`

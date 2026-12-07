@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { rows, isUuid } from "@/lib/rows";
 import { PageHeader } from "@/components/PageHeader";
+import { canEditTemplate } from "@/lib/currentUser";
 import { AiBuilder } from "@/components/AiBuilder";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export default async function AiBuildPage({
 }) {
   const { templateId } = await params;
   const { car } = await searchParams;
-  if (!isUuid(templateId)) notFound();
+  if (!isUuid(templateId) || !(await canEditTemplate(templateId))) notFound();
   const [t] = await rows<{ sheet_name: string | null; ai_sections: number }>(sql`
     SELECT sheet_name,
            (SELECT count(*)::int FROM template_sections s WHERE s.template_id = t.id AND s.source = 'ai') AS ai_sections

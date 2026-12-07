@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { cars, carModels, setups } from "@/db/schema";
 import { isUuid } from "@/lib/rows";
+import { currentUserId } from "@/lib/currentUser";
 import { templateForModel, defaultBodyStyle } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
@@ -18,12 +19,13 @@ export async function POST(req: NextRequest) {
     const [model] = await db.select().from(carModels).where(eq(carModels.id, b.carModelId));
     if (!model) return NextResponse.json({ error: "Model not found" }, { status: 404 });
 
+    const userId = await currentUserId();
     const template = await templateForModel(model.id);
     const [car] = await db
       .insert(cars)
-      .values({ templateId: template.id, nickname, bodyStyle: defaultBodyStyle(model.carClass) })
+      .values({ userId, templateId: template.id, nickname, bodyStyle: defaultBodyStyle(model.carClass) })
       .returning();
-    await db.insert(setups).values({ carId: car.id, kind: "base", name: "Base" });
+    await db.insert(setups).values({ userId, carId: car.id, kind: "base", name: "Base" });
     return NextResponse.json({ id: car.id }, { status: 201 });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });

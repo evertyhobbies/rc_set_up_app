@@ -9,6 +9,7 @@ import {
   templateFields,
   setupValues,
 } from "@/db/schema";
+import { ownedSetup } from "./currentUser";
 import { evaluateFormula, ComputeContext } from "./compute";
 
 export type RenderField = {
@@ -31,7 +32,8 @@ export type RenderSection = {
 };
 
 export async function getSetupData(setupId: string) {
-  const [setup] = await db.select().from(setups).where(eq(setups.id, setupId));
+  // Only the current racer's setups
+  const setup = await ownedSetup(setupId);
   if (!setup) return null;
 
   // Legacy setups hang off a car; model/year setups (master + versions) hang off the model

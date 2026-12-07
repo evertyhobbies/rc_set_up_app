@@ -1,11 +1,12 @@
 "use server";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { racerSettings, transponderBrands, transponders } from "@/db/schema";
+import { carModels, racerSettings, transponderBrands, transponders } from "@/db/schema";
 import { isSlug } from "@/lib/liverc";
 import { isUuid } from "@/lib/rows";
+import { currentUser, currentUserId, visibleTo } from "@/lib/currentUser";
 
 function refresh() {
   revalidatePath("/racer");
@@ -15,10 +16,22 @@ function refresh() {
 }
 
 async function upsert(values: Partial<typeof racerSettings.$inferInsert>) {
+  const userId = await currentUserId();
   await db
     .insert(racerSettings)
-    .values({ id: "me", ...values, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: racerSettings.id, set: { ...values, updatedAt: new Date() } });
+    .values({ ...values, userId, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: racerSettings.userId, set: { ...values, updatedAt: new Date() } });
+}
+
+/** A brand id the racer may use (system or their own), else null. */
+async function usableBrand(brandId: string | null | undefined) {
+  if (!brandId || !isUuid(brandId)) return null;
+  const userId = await currentUserId();
+  const [b] = await db
+    .select({ id: transponderBrands.id })
+    .from(transponderBrands)
+    .where(and(eq(transponderBrands.id, brandId), visibleTo(transponderBrands, userId)));
+  return b?.id ?? null;
 }
 
 /** Follow a LiveRC track (clears the event when the track changes). */
@@ -44,17 +57,34 @@ function cleanNumber(n: string) {
   return n.replace(/\D/g, "");
 }
 
+/** A car model id the racer may link (system or their own), else null. */
+async function usableModel(carModelId: string | null | undefined) {
+  if (!carModelId || !isUuid(carModelId)) return null;
+  const userId = await currentUserId();
+  const [m] = await db
+    .select({ id: carModels.id })
+    .from(carModels)
+    .where(and(eq(carModels.id, carModelId), visibleTo(carModels, userId)));
+  return m?.id ?? null;
+}
+
 export async function addTransponder(number: string, classLabel: string, carModelId: string | null, brandId: string | null = null) {
+  const userId = await currentUserId();
   const num = cleanNumber(number);
   if (num.length < 5 || num.length > 10) return { error: "Transponder numbers are usually 7 digits" };
-  const existing = await db.select({ id: transponders.id }).from(transponders).where(eq(transponders.number, num));
+  const mine = eq(transponders.userId, userId);
+  const existing = await db.select({ id: transponders.id }).from(transponders).where(and(mine, eq(transponders.number, num)));
   if (existing.length) return { error: `${num} is already in your list` };
-  const [{ n }] = await db.select({ n: sql<number>`coalesce(max(${transponders.sortOrder}), -1)::int + 1` }).from(transponders);
+  const [{ n }] = await db
+    .select({ n: sql<number>`coalesce(max(${transponders.sortOrder}), -1)::int + 1` })
+    .from(transponders)
+    .where(mine);
   await db.insert(transponders).values({
+    userId,
     number: num,
     classLabel: classLabel.trim().slice(0, 60) || null,
-    carModelId: carModelId && isUuid(carModelId) ? carModelId : null,
-    brandId: brandId && isUuid(brandId) ? brandId : null,
+    carModelId: await usableModel(carModelId),
+    brandId: await usableBrand(brandId),
     sortOrder: n,
   });
   refresh();
@@ -66,6 +96,7 @@ export async function updateTransponder(
   patch: { number?: string; classLabel?: string; carModelId?: string | null; active?: boolean; brandId?: string | null },
 ) {
   if (!isUuid(id)) return { error: "Unknown transponder" };
+  const userId = await currentUserId();
   const set: Partial<typeof transponders.$inferInsert> = {};
   if (patch.number !== undefined) {
     const num = cleanNumber(patch.number);
@@ -73,11 +104,14 @@ export async function updateTransponder(
     set.number = num;
   }
   if (patch.classLabel !== undefined) set.classLabel = patch.classLabel.trim().slice(0, 60) || null;
-  if (patch.carModelId !== undefined) set.carModelId = patch.carModelId && isUuid(patch.carModelId) ? patch.carModelId : null;
+  if (patch.carModelId !== undefined) set.carModelId = await usableModel(patch.carModelId);
   if (patch.active !== undefined) set.active = patch.active;
-  if (patch.brandId !== undefined) set.brandId = patch.brandId && isUuid(patch.brandId) ? patch.brandId : null;
+  if (patch.brandId !== undefined) set.brandId = await usableBrand(patch.brandId);
   try {
-    await db.update(transponders).set(set).where(eq(transponders.id, id));
+    await db
+      .update(transponders)
+      .set(set)
+      .where(and(eq(transponders.id, id), eq(transponders.userId, userId)));
   } catch {
     return { error: "That number is already in your list" };
   }
@@ -87,7 +121,8 @@ export async function updateTransponder(
 
 export async function deleteTransponder(id: string) {
   if (!isUuid(id)) return { error: "Unknown transponder" };
-  await db.delete(transponders).where(eq(transponders.id, id));
+  const userId = await currentUserId();
+  await db.delete(transponders).where(and(eq(transponders.id, id), eq(transponders.userId, userId)));
   refresh();
   return { ok: true };
 }
@@ -105,27 +140,33 @@ export async function saveTimers(v: { turnaroundSec: number; alertMin: number; t
   return { ok: true };
 }
 
-/** Add a transponder manufacturer to the lookup list (or return the existing one with that name). */
+/**
+ * Add a transponder manufacturer. The admin's additions join the system list
+ * everyone sees; a racer's stay private to them. Returns an existing match by name.
+ */
 export async function addBrand(name: string, system: string) {
   const n = name.trim().slice(0, 60);
   if (!n) return { error: "Enter the manufacturer name" };
-  const existing = await db
+  const me = await currentUser();
+  const [existing] = await db
     .select({ id: transponderBrands.id })
     .from(transponderBrands)
-    .where(sql`lower(${transponderBrands.name}) = lower(${n})`);
-  if (existing.length) return { ok: true, id: existing[0].id };
+    .where(and(sql`lower(${transponderBrands.name}) = lower(${n})`, visibleTo(transponderBrands, me.id)));
+  if (existing) return { ok: true, id: existing.id };
   const [row] = await db
     .insert(transponderBrands)
-    .values({ name: n, system: system.trim().slice(0, 80) || null, builtin: false })
+    .values({ name: n, system: system.trim().slice(0, 80) || null, builtin: false, ownerId: me.role === "admin" ? null : me.id })
     .returning({ id: transponderBrands.id });
   refresh();
   return { ok: true, id: row.id };
 }
 
-/** Remove a manufacturer you added (built-in ones stay). Transponders using it keep their number. */
+/** Remove a manufacturer: racers can remove their own; the admin can also remove non-built-in system ones. */
 export async function deleteBrand(id: string) {
   if (!isUuid(id)) return { error: "Unknown manufacturer" };
-  await db.delete(transponderBrands).where(sql`${transponderBrands.id} = ${id} and not ${transponderBrands.builtin}`);
+  const me = await currentUser();
+  const scope = me.role === "admin" ? sql`(${transponderBrands.ownerId} is null or ${transponderBrands.ownerId} = ${me.id})` : sql`${transponderBrands.ownerId} = ${me.id}`;
+  await db.delete(transponderBrands).where(sql`${transponderBrands.id} = ${id} and not ${transponderBrands.builtin} and ${scope}`);
   refresh();
   return { ok: true };
 }

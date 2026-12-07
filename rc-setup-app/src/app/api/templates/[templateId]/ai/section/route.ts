@@ -1,5 +1,6 @@
 import { isUuid } from "@/lib/rows";
 import { aiSection, type SectionBox } from "@/lib/ai";
+import { canEditTemplate } from "@/lib/currentUser";
 import { aiError, existingFields, sheetWidgetsFor } from "@/lib/aiData";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,7 @@ export const maxDuration = 300;
 export async function POST(req: Request, { params }: { params: Promise<{ templateId: string }> }) {
   const { templateId } = await params;
   if (!isUuid(templateId)) return Response.json({ error: "Bad id" }, { status: 400 });
+  if (!(await canEditTemplate(templateId))) return Response.json({ error: "Not allowed" }, { status: 403 });
   try {
     const b = await req.json();
     const boxes: SectionBox[] = Array.isArray(b.boxes) ? b.boxes : [];

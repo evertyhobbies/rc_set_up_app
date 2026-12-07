@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { rows, isUuid } from "@/lib/rows";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { NewSetupForm, DeleteButton } from "@/components/CarActions";
+import { currentUserId } from "@/lib/currentUser";
 import { SheetImporter } from "@/components/SheetImporter";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export default async function CarPage({
   const { carId } = await params;
   const { sheet } = await searchParams;
   if (!isUuid(carId)) notFound();
+  const userId = await currentUserId();
 
   const [car] = await rows<Car>(sql`
     SELECT c.id, c.nickname, c.template_id, t.sheet_name, t.sheet_filename,
@@ -43,13 +45,13 @@ export default async function CarPage({
       FROM cars c
       JOIN setup_templates t ON t.id = c.template_id
       JOIN car_models m      ON m.id = t.car_model_id
-     WHERE c.id = ${carId}`);
+     WHERE c.id = ${carId} AND c.user_id = ${userId}`);
   if (!car) notFound();
 
   const setupList = await rows<Setup>(sql`
     SELECT s.id, s.name, s.kind, s.track, to_char(s.event_date, 'YYYY-MM-DD') AS event_date,
            (SELECT count(*)::int FROM setup_values v WHERE v.setup_id = s.id AND v.value IS NOT NULL) AS value_count
-      FROM setups s WHERE s.car_id = ${carId}
+      FROM setups s WHERE s.car_id = ${carId} AND s.user_id = ${userId}
      ORDER BY s.kind, s.event_date DESC NULLS LAST, s.created_at DESC`);
 
   const base = setupList.filter((s) => s.kind === "base");

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { rows, isUuid } from "@/lib/rows";
+import { canEditTemplate } from "@/lib/currentUser";
 import { existingFields, sheetWidgetsFor } from "@/lib/aiData";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: Request, { params }: { params: Promise<{ templateId: string }> }) {
   const { templateId } = await params;
   if (!isUuid(templateId)) return Response.json({ error: "Bad id" }, { status: 400 });
+  if (!(await canEditTemplate(templateId))) return Response.json({ error: "Not allowed" }, { status: 403 });
   const pages = await rows<{ page_index: number; width: number; height: number }>(
     sql`SELECT page_index, width, height FROM sheet_pages WHERE template_id = ${templateId} ORDER BY page_index`
   );

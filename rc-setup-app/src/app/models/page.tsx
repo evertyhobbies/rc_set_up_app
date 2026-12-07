@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { rows } from "@/lib/rows";
+import { currentUserId } from "@/lib/currentUser";
 import { PageHeader } from "@/components/PageHeader";
 
 export const dynamic = "force-dynamic";
@@ -20,18 +21,20 @@ type LegacyCar = { id: string; nickname: string; manufacturer: string; model: st
 
 /** Model Select: the model/years you run, each with a master setup and version history. */
 export default async function ModelsPage() {
+  const userId = await currentUserId();
   const models = await rows<ModelRow>(sql`
     SELECT m.id, m.manufacturer, m.name, m.car_class, m.scale,
            EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND t.sheet_name IS NOT NULL) AS has_sheet,
-           (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id AND s.version_no IS NOT NULL) AS versions,
-           (SELECT 'v' || s.version_no || ' · ' || s.name FROM setups s WHERE s.car_model_id = m.id AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest,
-           (SELECT to_char(s.event_date, 'YYYY-MM-DD') FROM setups s WHERE s.car_model_id = m.id AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest_date
+           (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${userId} AND s.version_no IS NOT NULL) AS versions,
+           (SELECT 'v' || s.version_no || ' · ' || s.name FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${userId} AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest,
+           (SELECT to_char(s.event_date, 'YYYY-MM-DD') FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${userId} AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest_date
       FROM car_models m
-     WHERE EXISTS (SELECT 1 FROM setups s WHERE s.car_model_id = m.id AND s.is_master)
+     WHERE EXISTS (SELECT 1 FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${userId} AND s.is_master)
      ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST`);
   const legacy = await rows<LegacyCar>(sql`
     SELECT c.id, c.nickname, m.manufacturer, m.name AS model
       FROM cars c JOIN setup_templates t ON t.id = c.template_id JOIN car_models m ON m.id = t.car_model_id
+     WHERE c.user_id = ${userId}
      ORDER BY c.created_at DESC`);
 
   return (

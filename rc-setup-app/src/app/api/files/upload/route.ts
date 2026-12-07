@@ -1,4 +1,5 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
+import { canEditModel } from "@/lib/currentUser";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,9 @@ export async function POST(request: Request) {
       body,
       request,
       onBeforeGenerateToken: async (pathname) => {
-        if (!pathname.startsWith("models/")) throw new Error("Bad upload path");
+        const m = pathname.match(/^models\/([0-9a-f-]{36})\//i);
+        if (!m) throw new Error("Bad upload path");
+        if (!(await canEditModel(m[1]))) throw new Error("Not allowed");
         return { allowedContentTypes: ALLOWED, maximumSizeInBytes: 200 * 1024 * 1024, addRandomSuffix: true };
       },
       // The file is recorded by a follow-up POST /api/files from the browser instead of this callback,

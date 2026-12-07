@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { templateSections, templateFields, sheetWidgets, setupValues } from "@/db/schema";
 import { isUuid } from "@/lib/rows";
 import type { AiField } from "@/lib/ai";
+import { canEditTemplate } from "@/lib/currentUser";
 import { SHEET_SECTION_KEY } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(
 export async function POST(req: Request, { params }: { params: Promise<{ templateId: string }> }) {
   const { templateId } = await params;
   if (!isUuid(templateId)) return Response.json({ error: "Bad id" }, { status: 400 });
+  if (!(await canEditTemplate(templateId))) return Response.json({ error: "Not allowed" }, { status: 403 });
   try {
     const body = await req.json();
     const incoming: InSection[] = Array.isArray(body.sections) ? body.sections : [];

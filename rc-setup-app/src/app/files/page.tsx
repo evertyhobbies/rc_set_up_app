@@ -2,23 +2,30 @@ import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { rows } from "@/lib/rows";
 import { PageHeader } from "@/components/PageHeader";
+import { currentUser } from "@/lib/currentUser";
 import { FILE_KINDS } from "@/lib/fileKinds";
 
 export const dynamic = "force-dynamic";
 
 type Row = { id: string; kind: string; title: string; size: number | null; model_id: string; model: string };
-type ModelRow = { id: string; model: string; manufacturer: string; downloads_url: string | null };
+type ModelRow = { id: string; model: string; manufacturer: string; downloads_url: string | null; can_edit: boolean };
 
 /** Every model/year's reference files: manuals, parts lists, exploded views. */
 export default async function FilesPage() {
+  const me = await currentUser();
+  const userId = me.id;
+  const admin = me.role === "admin";
   const files = await rows<Row>(sql`
     SELECT f.id, f.kind, f.title, f.size, m.id AS model_id, m.manufacturer || ' ' || m.name AS model
       FROM model_files f JOIN car_models m ON m.id = f.car_model_id
+     WHERE m.owner_id IS NULL OR m.owner_id = ${userId}
      ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST, f.kind, f.title`);
   const models = await rows<ModelRow>(sql`
-    SELECT m.id, m.manufacturer || ' ' || m.name AS model, m.manufacturer, m.downloads_url
+    SELECT m.id, m.manufacturer || ' ' || m.name AS model, m.manufacturer, m.downloads_url,
+           (m.owner_id = ${userId} OR (m.owner_id IS NULL AND ${admin})) AS can_edit
       FROM car_models m
-     WHERE m.downloads_url IS NOT NULL OR EXISTS (SELECT 1 FROM model_files f WHERE f.car_model_id = m.id)
+     WHERE (m.owner_id IS NULL OR m.owner_id = ${userId})
+       AND (m.downloads_url IS NOT NULL OR EXISTS (SELECT 1 FROM model_files f WHERE f.car_model_id = m.id))
      ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST`);
   const byModel = new Map<string, Row[]>(models.map((m) => [m.id, []]));
   for (const f of files) byModel.set(f.model_id, [...(byModel.get(f.model_id) ?? []), f]);
@@ -43,7 +50,9 @@ export default async function FilesPage() {
                     {info.get(modelId)!.manufacturer} downloads ↗
                   </a>
                 )}
-                <Link href={`/admin/models/${modelId}`} className="text-xs text-ink-muted hover:text-accent">Manage</Link>
+                {info.get(modelId)?.can_edit && (
+                  <Link href={`/admin/models/${modelId}`} className="text-xs text-ink-muted hover:text-accent">Manage</Link>
+                )}
               </div>
             </div>
             {list.length === 0 && <p className="text-sm text-ink-muted">No uploaded files yet.</p>}

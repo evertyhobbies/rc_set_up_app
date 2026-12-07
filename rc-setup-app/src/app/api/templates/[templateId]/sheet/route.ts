@@ -12,6 +12,8 @@ import {
   cars,
 } from "@/db/schema";
 import { isUuid } from "@/lib/rows";
+import { currentUserId } from "@/lib/currentUser";
+import { canEditTemplate } from "@/lib/currentUser";
 import { SHEET_SECTION_KEY } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +56,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tem
   try {
     const { templateId } = await params;
     if (!isUuid(templateId)) return NextResponse.json({ error: "Bad template id" }, { status: 400 });
+    if (!(await canEditTemplate(templateId))) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
     const b = await req.json();
     const pages: { width: number; height: number }[] = b.pages ?? [];
     const widgets: Widget[] = b.widgets ?? [];
@@ -190,6 +193,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tem
         .where(
           and(
             eq(setups.id, b.setupId),
+            eq(setups.userId, await currentUserId()),
             or(eq(cars.templateId, templateId), eq(setups.carModelId, template.carModelId))
           )
         );

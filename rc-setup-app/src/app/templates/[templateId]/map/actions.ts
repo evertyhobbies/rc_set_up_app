@@ -4,6 +4,7 @@ import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { sheetWidgets, templateFields, templateSections, setupValues } from "@/db/schema";
+import { canEditTemplate } from "@/lib/currentUser";
 import { SHEET_SECTION_KEY } from "@/lib/templates";
 
 type Corner = "FL" | "FR" | "RL" | "RR";
@@ -21,6 +22,7 @@ async function sheetSection(templateId: string) {
  * target = "own" | "<fieldId>" | "<fieldId>|<corner>"
  */
 export async function linkPdfField(templateId: string, pdfField: string, target: string, path: string) {
+  if (!(await canEditTemplate(templateId))) throw new Error("Not allowed");
   let fieldId: string;
   let corner: Corner | null = null;
   let axle: "front" | "rear" | null = null;
@@ -153,6 +155,12 @@ async function pruneSheetFields(templateId: string) {
 }
 
 export async function updateSheetField(fieldId: string, patch: { label?: string; tier?: "main" | "detail" }, path: string) {
+  const [owner] = await db
+    .select({ templateId: templateSections.templateId })
+    .from(templateFields)
+    .innerJoin(templateSections, eq(templateSections.id, templateFields.sectionId))
+    .where(eq(templateFields.id, fieldId));
+  if (!owner || !(await canEditTemplate(owner.templateId))) return;
   const set: { label?: string; tier?: "main" | "detail" } = {};
   if (patch.label?.trim()) set.label = patch.label.trim();
   if (patch.tier === "main" || patch.tier === "detail") set.tier = patch.tier;

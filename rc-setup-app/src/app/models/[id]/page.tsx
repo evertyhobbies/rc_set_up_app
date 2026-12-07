@@ -9,6 +9,7 @@ import { ensureMaster, eventDefaults, listVersions } from "@/lib/modelSetups";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { SaveVersionForm } from "@/components/SaveVersionForm";
 import { ImportFilledSheet } from "@/components/ImportFilledSheet";
+import { canEditModel, canSeeModel } from "@/lib/currentUser";
 import { FileManager } from "@/components/FileManager";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +19,9 @@ export default async function ModelPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const [model] = await db.select().from(carModels).where(eq(carModels.id, id));
-  if (!model) notFound();
+  if (!model || !(await canSeeModel(model.id))) notFound();
 
+  const canEdit = await canEditModel(model.id);
   const template = await templateForModel(model.id);
   const master = await ensureMaster(model.id);
   const [versions, files, defaults] = await Promise.all([
@@ -35,13 +37,19 @@ export default async function ModelPage({ params }: { params: Promise<{ id: stri
         back="/models"
         eyebrow={`${model.carClass}${model.scale ? ` · ${model.scale}` : ""}`}
         title={`${model.manufacturer} ${model.name}`}
-        right={<Link href={`/admin/models/${model.id}`} className={btnGhost}>Admin</Link>}
+        right={canEdit ? <Link href={`/admin/models/${model.id}`} className={btnGhost}>Admin</Link> : undefined}
       />
 
       {!template.sheetName ? (
         <section className="mb-6 rounded-md border border-warn/40 bg-warn/5 p-4 text-sm text-ink-secondary">
           No setup sheet for this model yet.{" "}
-          <Link href={`/admin/models/${model.id}`} className="text-accent">Upload it in Admin</Link> to start the master setup.
+          {canEdit ? (
+            <>
+              <Link href={`/admin/models/${model.id}`} className="text-accent">Upload it in Admin</Link> to start the master setup.
+            </>
+          ) : (
+            "The setup sheet for this model hasn't been added yet."
+          )}
         </section>
       ) : (
         <>

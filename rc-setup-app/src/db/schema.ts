@@ -38,6 +38,18 @@ export const setupKindEnum = pgEnum("setup_kind", ["base", "race"]);
 // A manufacturer + model + class, e.g. Xray / X4 '22 / Touring.
 // `constants` holds model-level values a formula might reference —
 // e.g. { "internal_ratio": 1.9 } for the X4 family's drivetrain calc.
+// ---------------------------------------------------------------------------
+// Racers using the app. role "admin" manages the system catalog (car types,
+// manufacturers, models, sheets, transponder brands); everyone owns their own data.
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email"),
+  name: text("name"),
+  image: text("image"),
+  role: text("role").notNull().default("racer"), // "admin" | "racer"
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const carModels = pgTable("car_models", {
   id: uuid("id").primaryKey().defaultRandom(),
   manufacturer: text("manufacturer").notNull(),
@@ -50,6 +62,8 @@ export const carModels = pgTable("car_models", {
   scale: text("scale"), // "1/10"
   // Manufacturer's download page for this model/year (setup sheets, manuals, parts lists)
   downloadsUrl: text("downloads_url"),
+  // NULL = system catalog; set = a racer's private addition
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -112,6 +126,9 @@ export const templateFields = pgTable("template_fields", {
 // A physical car Tyler owns, tied to the template it's built to.
 export const cars = pgTable("cars", {
   id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   templateId: uuid("template_id")
     .notNull()
     .references(() => setupTemplates.id),
@@ -126,6 +143,9 @@ export const cars = pgTable("cars", {
 // a "race" snapshot copied from base and tied to an event.
 export const setups = pgTable("setups", {
   id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   // Legacy per-car setups use car_id. Model/year setups (master + versions) use car_model_id.
   carId: uuid("car_id").references(() => cars.id),
   carModelId: uuid("car_model_id").references(() => carModels.id),
@@ -163,17 +183,20 @@ export const carTypes = pgTable("car_types", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull().unique(), // matches car_models.car_class
   sortOrder: integer("sort_order").notNull().default(100),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
 });
 
 export const manufacturers = pgTable("manufacturers", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull().unique(), // matches car_models.manufacturer
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
 });
 
 export const scales = pgTable("scales", {
   id: uuid("id").primaryKey().defaultRandom(),
   label: text("label").notNull().unique(), // matches car_models.scale
   sortOrder: integer("sort_order").notNull().default(100),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
 });
 
 // ---------------------------------------------------------------------------
@@ -258,9 +281,11 @@ export const summarySlots = pgTable("summary_slots", {
 });
 
 // ---------------------------------------------------------------------------
-// Racer Dashboard: which LiveRC track/event to follow, and timer settings (one row, id "me")
+// Racer Dashboard: which LiveRC track/event to follow, and timer settings (one row per racer)
 export const racerSettings = pgTable("racer_settings", {
-  id: text("id").primaryKey().default("me"),
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
   trackSlug: text("track_slug"), // "dollarhobbyz" → dollarhobbyz.liverc.com
   trackName: text("track_name"),
   eventId: text("event_id"),
@@ -280,12 +305,16 @@ export const transponderBrands = pgTable("transponder_brands", {
   notes: text("notes"),
   builtin: boolean("builtin").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(100),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }), // NULL = system list
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 // The racer's transponders, each with their own label for the class/car it's in
 export const transponders = pgTable("transponders", {
   id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   number: text("number").notNull(),
   brandId: uuid("brand_id").references(() => transponderBrands.id, { onDelete: "set null" }),
   classLabel: text("class_label"), // the racer's alias for it, e.g. "25.5 TC"
@@ -337,7 +366,23 @@ export const practiceSessions = pgTable("practice_sessions", {
   fast: text("fast"),
   avg: text("avg"),
   detail: jsonb("detail"), // PracticeDetail: stats + every lap
-  // Future: pin the setup version the car ran in this session
-  setupId: uuid("setup_id").references(() => setups.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+// Which setup a racer ran in a practice session (personal; sessions are shared LiveRC data)
+export const practicePins = pgTable(
+  "practice_pins",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => practiceSessions.id, { onDelete: "cascade" }),
+    setupId: uuid("setup_id")
+      .notNull()
+      .references(() => setups.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.sessionId], name: "practice_pins_pk" })],
+);

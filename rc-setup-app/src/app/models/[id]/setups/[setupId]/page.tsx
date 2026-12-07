@@ -4,6 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carModels, setups, sheetPages, sheetWidgets, setupValues } from "@/db/schema";
 import { isUuid } from "@/lib/rows";
+import { currentUserId } from "@/lib/currentUser";
 import { templateForModel } from "@/lib/templates";
 import { getSetupData } from "@/lib/getSetupData";
 import { summaryItems } from "@/lib/summaryData";
@@ -30,7 +31,11 @@ export default async function ModelSetupPage({
   const sp = await searchParams;
   if (!isUuid(id) || !isUuid(setupId)) notFound();
   const [model] = await db.select().from(carModels).where(eq(carModels.id, id));
-  const [setup] = await db.select().from(setups).where(and(eq(setups.id, setupId), eq(setups.carModelId, id)));
+  const userId = await currentUserId();
+  const [setup] = await db
+    .select()
+    .from(setups)
+    .where(and(eq(setups.id, setupId), eq(setups.carModelId, id), eq(setups.userId, userId)));
   if (!model || !setup) notFound();
 
   const template = await templateForModel(model.id);

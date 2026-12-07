@@ -11,6 +11,7 @@ import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { SheetImporter } from "@/components/SheetImporter";
 import { SlotEditor } from "@/components/SlotEditor";
 import { FileManager } from "@/components/FileManager";
+import { canEditModel } from "@/lib/currentUser";
 import { DownloadsLinkEditor } from "@/components/DownloadsLink";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export default async function AdminModelPage({
   const { sheet } = await searchParams;
   if (!isUuid(id)) notFound();
   const [model] = await db.select().from(carModels).where(eq(carModels.id, id));
-  if (!model) notFound();
+  if (!model || !(await canEditModel(model.id))) notFound();
 
   const template = await templateForModel(model.id);
   const master = await ensureMaster(model.id);

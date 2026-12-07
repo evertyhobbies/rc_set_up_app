@@ -2,35 +2,47 @@ import "server-only";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { setups, setupValues, sheetWidgets } from "@/db/schema";
+import { currentUserId } from "./currentUser";
 
 /**
  * Model/year setups: one editable Master (edited on the PDF sheet) plus
  * numbered Versions v1, v2, … Each version is a full snapshot of the master's
  * values at the time it was saved, with its own event, track and date.
+ * Master and versions belong to the current racer.
  */
 
 export async function ensureMaster(carModelId: string) {
-  const [existing] = await db
-    .select()
-    .from(setups)
-    .where(and(eq(setups.carModelId, carModelId), eq(setups.isMaster, true)));
+  const userId = await currentUserId();
+  const mine = and(eq(setups.userId, userId), eq(setups.carModelId, carModelId), eq(setups.isMaster, true));
+  const [existing] = await db.select().from(setups).where(mine);
   if (existing) return existing;
   const [created] = await db
     .insert(setups)
-    .values({ carModelId, isMaster: true, kind: "base", name: "Master" })
+    .values({ userId, carModelId, isMaster: true, kind: "base", name: "Master" })
     .onConflictDoNothing()
     .returning();
   if (created) return created;
   // Lost a race with another request: read the winner
-  const [again] = await db.select().from(setups).where(and(eq(setups.carModelId, carModelId), eq(setups.isMaster, true)));
+  const [again] = await db.select().from(setups).where(mine);
   return again;
 }
 
+/** The current racer's master for a model, if they have one (doesn't create it). */
+export async function findMaster(carModelId: string) {
+  const userId = await currentUserId();
+  const [m] = await db
+    .select()
+    .from(setups)
+    .where(and(eq(setups.userId, userId), eq(setups.carModelId, carModelId), eq(setups.isMaster, true)));
+  return m ?? null;
+}
+
 export async function listVersions(carModelId: string) {
+  const userId = await currentUserId();
   return db
     .select()
     .from(setups)
-    .where(and(eq(setups.carModelId, carModelId), isNotNull(setups.versionNo)))
+    .where(and(eq(setups.userId, userId), eq(setups.carModelId, carModelId), isNotNull(setups.versionNo)))
     .orderBy(desc(setups.versionNo));
 }
 
@@ -55,12 +67,16 @@ export async function saveVersion(carModelId: string, input: VersionMeta) {
 
 /** A new, empty version numbered after the latest one. */
 export async function createVersion(carModelId: string, input: VersionMeta) {
+  const userId = await currentUserId();
   const [{ next }] = (
-    await db.execute(sql`SELECT COALESCE(MAX(version_no), 0) + 1 AS next FROM setups WHERE car_model_id = ${carModelId}`)
+    await db.execute(
+      sql`SELECT COALESCE(MAX(version_no), 0) + 1 AS next FROM setups WHERE car_model_id = ${carModelId} AND user_id = ${userId}`,
+    )
   ).rows as { next: number }[];
   const [version] = await db
     .insert(setups)
     .values({
+      userId,
       carModelId,
       isMaster: false,
       versionNo: Number(next),

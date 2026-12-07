@@ -1,4 +1,5 @@
 import type { db as DbType } from "./index";
+import { currentUserId } from "@/lib/currentUser";
 import { carModels, setupTemplates, templateSections, templateFields, cars, setups } from "./schema";
 
 export async function seedX4(db: typeof DbType) {
@@ -120,14 +121,15 @@ export async function seedX4(db: typeof DbType) {
   ]);
 
   // A demo car + empty base setup so the summary page has something to load.
+  const userId = await currentUserId();
   const [demoCar] = await db
     .insert(cars)
-    .values({ templateId: template.id, nickname: "Demo X4" })
+    .values({ userId, templateId: template.id, nickname: "Demo X4" })
     .returning();
 
   const [baseSetup] = await db
     .insert(setups)
-    .values({ carId: demoCar.id, kind: "base", name: "Base" })
+    .values({ userId, carId: demoCar.id, kind: "base", name: "Base" })
     .returning();
 
   console.log(`Seeded template ${template.id} for ${x4.manufacturer} ${x4.name}`);
