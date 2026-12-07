@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { TimerSettings } from "@/components/racer/TimerSettings";
 import { TimingSettings } from "@/components/racer/TimingSettings";
-import { getRacerSettings, listTransponders, modelChoices } from "@/lib/racer";
+import { getRacerSettings, listBrands, listTransponders, modelChoices } from "@/lib/racer";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,8 @@ const TABS = [
 /** Racer Dashboard settings: Timing (LiveRC track, event, transponders) and Timer. */
 export default async function RacerSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab = "timing" } = await searchParams;
-  const [settings, txs, models] = await Promise.all([getRacerSettings(), listTransponders(), modelChoices()]);
+  const [settings, txs, models, brands] = await Promise.all([getRacerSettings(), listTransponders(), modelChoices(), listBrands()]);
+  const brandName = new Map(brands.map((b) => [b.id, b.name]));
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-8">
@@ -40,7 +41,7 @@ export default async function RacerSettingsPage({ searchParams }: { searchParams
       ) : (
         <TimingSettings
           settings={settings}
-          txs={txs.map((t) => ({ id: t.id, number: t.number, classLabel: t.classLabel, carModelId: t.carModelId, active: t.active }))}
+          txs={txs.map((t) => ({ id: t.id, number: t.number, classLabel: t.classLabel, carModelId: t.carModelId, active: t.active, brand: t.brandId ? (brandName.get(t.brandId) ?? null) : null }))}
           models={models}
         />
       )}

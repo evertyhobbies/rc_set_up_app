@@ -272,11 +272,23 @@ export const racerSettings = pgTable("racer_settings", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+// Transponder manufacturers (lookup). Built-in list plus the racer's own additions.
+export const transponderBrands = pgTable("transponder_brands", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  system: text("system"), // timing system it works with
+  notes: text("notes"),
+  builtin: boolean("builtin").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(100),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 // The racer's transponders, each with their own label for the class/car it's in
 export const transponders = pgTable("transponders", {
   id: uuid("id").primaryKey().defaultRandom(),
   number: text("number").notNull(),
-  classLabel: text("class_label"),
+  brandId: uuid("brand_id").references(() => transponderBrands.id, { onDelete: "set null" }),
+  classLabel: text("class_label"), // the racer's alias for it, e.g. "25.5 TC"
   carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),

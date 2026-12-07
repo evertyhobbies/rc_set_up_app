@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { carModels, racerSettings, transponders } from "@/db/schema";
+import { carModels, racerSettings, transponderBrands, transponders } from "@/db/schema";
 
 export type RacerSettings = typeof racerSettings.$inferSelect;
 export type Transponder = typeof transponders.$inferSelect;
@@ -34,4 +34,8 @@ export async function modelChoices() {
     .from(carModels)
     .orderBy(asc(carModels.manufacturer), asc(carModels.name));
   return ms.map((m) => ({ id: m.id, label: `${m.manufacturer} ${m.name}` }));
+}
+
+export async function listBrands() {
+  return db.select().from(transponderBrands).orderBy(asc(transponderBrands.sortOrder), asc(transponderBrands.name));
 }

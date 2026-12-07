@@ -28,10 +28,28 @@ export default async function AdminPage() {
            (SELECT count(*)::int FROM summary_slots ss JOIN setup_templates t ON t.id = ss.template_id WHERE t.car_model_id = m.id) AS slots
       FROM car_models m
      ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST`);
+  const [tx] = await rows<{ n: number; aliases: string | null }>(sql`
+    SELECT count(*)::int AS n, string_agg(coalesce(class_label, number), ' · ' ORDER BY sort_order) AS aliases FROM transponders`);
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-8">
-      <PageHeader title="Admin · Model database" sub="Setup sheets, files and summary layouts per model/year" back="/" />
+      <PageHeader title="Admin" back="/" />
+
+      <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-muted">My racing info</h2>
+      <div className="mb-8 grid gap-2 sm:grid-cols-2">
+        <Link
+          href="/admin/transponders"
+          className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40"
+        >
+          <div className="text-sm font-medium text-ink-primary">Transponders</div>
+          <div className="truncate text-xs text-ink-secondary">
+            {tx?.n ? `${tx.n} · ${tx.aliases}` : "Add your transponder numbers"}
+          </div>
+        </Link>
+      </div>
+
+      <h2 className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-muted">Model database</h2>
+      <p className="mb-3 text-sm text-ink-secondary">Setup sheets, files and summary layouts per model/year</p>
       <Link
         href="/models/new?admin=1"
         className="mb-4 flex items-center justify-center rounded-md border border-dashed border-accent/50 px-4 py-4 text-sm font-medium text-accent hover:bg-accent/5"

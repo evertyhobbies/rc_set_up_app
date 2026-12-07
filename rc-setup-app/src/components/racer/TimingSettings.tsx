@@ -1,15 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import {
-  addTransponder,
-  deleteTransponder,
-  saveEvent,
-  saveTrack,
-  updateTransponder,
-} from "@/app/racer/actions";
+import Link from "next/link";
+import { saveEvent, saveTrack, updateTransponder } from "@/app/racer/actions";
 import type { Entry, LrEvent, Track } from "@/lib/liverc";
-import { btnDanger, btnGhost, btnPrimary, input } from "../PageHeader";
+import { btnGhost, input } from "../PageHeader";
 
 type Settings = {
   trackSlug: string | null;
@@ -24,6 +19,7 @@ type Tx = {
   classLabel: string | null;
   carModelId: string | null;
   active: boolean;
+  brand: string | null;
 };
 type Model = { id: string; label: string };
 
@@ -342,10 +338,14 @@ function TransponderSection({
 
   return (
     <section className={card}>
-      <h2 className={h2}>Transponders</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className={h2}>Transponders</h2>
+        <Link href="/admin/transponders" className="shrink-0 text-xs text-accent">
+          Add or edit in Admin ›
+        </Link>
+      </div>
       <p className={`${hint} mb-3`}>
-        Your transponder numbers find your heats on LiveRC. Label each one with
-        the class or car it runs in.
+        Tick the transponders you&apos;re running: they find your heats and practice on LiveRC. Set the car each one is in.
       </p>
       {entryError && (
         <p className="mb-2 text-sm text-red-300">
@@ -364,10 +364,15 @@ function TransponderSection({
           />
         ))}
         {txs.length === 0 && (
-          <p className="text-sm text-ink-secondary">No transponders yet.</p>
+          <p className="text-sm text-ink-secondary">
+            No transponders yet.{" "}
+            <Link href="/admin/transponders" className="text-accent">
+              Add them in Admin
+            </Link>
+            .
+          </p>
         )}
       </div>
-      <AddTx models={models} />
     </section>
   );
 }
@@ -398,21 +403,9 @@ function ModelSelect({
   );
 }
 
-function TxRow({
-  t,
-  models,
-  found,
-  checking,
-  hasEvent,
-}: {
-  t: Tx;
-  models: Model[];
-  found?: Entry[];
-  checking: boolean;
-  hasEvent: boolean;
-}) {
-  const [label, setLabel] = useState(t.classLabel ?? "");
+function TxRow({ t, models, found, checking, hasEvent }: { t: Tx; models: Model[]; found?: Entry[]; checking: boolean; hasEvent: boolean }) {
   const [error, setError] = useState<string | null>(null);
+  const [active, setActive] = useState(t.active);
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<{ error?: string; ok?: boolean }>) =>
     start(async () => {
@@ -421,153 +414,53 @@ function TxRow({
       if (r.error) setError(r.error);
     });
 
-  const saveLabel = (v: string) => {
-    if (v.trim() !== (t.classLabel ?? ""))
-      run(() => updateTransponder(t.id, { classLabel: v }));
-  };
-
   return (
-    <div
-      className={`rounded-md border border-line bg-surface-2 p-3 ${t.active ? "" : "opacity-50"}`}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="w-24 shrink-0 font-mono text-base text-accent">
-          {t.number}
-        </span>
-        <input
-          className={`${input} min-w-0 flex-1`}
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          onBlur={(e) => saveLabel(e.target.value)}
-          onKeyDown={(e) =>
-            e.key === "Enter" && (e.target as HTMLInputElement).blur()
-          }
-          placeholder="Class label, e.g. Stock TC 25.5"
-          aria-label={`Label for ${t.number}`}
-        />
-        <ModelSelect
-          value={t.carModelId}
-          models={models}
-          onChange={(v) =>
-            run(() => updateTransponder(t.id, { carModelId: v }))
-          }
-        />
-        <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
+    <div className={`rounded-md border border-line bg-surface-2 p-3 ${active ? "" : "opacity-60"}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex cursor-pointer items-center gap-2">
           <input
             type="checkbox"
-            checked={t.active}
-            disabled={pending}
-            onChange={(e) =>
-              run(() => updateTransponder(t.id, { active: e.target.checked }))
-            }
-            className="accent-[#58D6C4]"
+            checked={active}
+            onChange={(e) => {
+              const v = e.target.checked;
+              setActive(v);
+              run(() => updateTransponder(t.id, { active: v }));
+            }}
+            className="h-4 w-4 accent-[#58D6C4]"
+            aria-label={`Use ${t.number} for timing`}
           />
-          Track
-        </label>
-        <button
-          className={`${btnDanger} px-2.5 py-1.5`}
-          disabled={pending}
-          aria-label={`Remove ${t.number}`}
-          onClick={() => run(() => deleteTransponder(t.id))}
-        >
-          ✕
-        </button>
-      </div>
-      <div className="mt-2 text-xs">
-        {!hasEvent ? (
-          <span className="text-ink-muted">
-            Pick an event to check your entries.
+          <span className="min-w-0">
+            <span className="block text-sm text-ink-primary">{t.classLabel || "No alias"}</span>
+            <span className="block font-mono text-xs text-ink-muted">
+              {t.brand ? `${t.brand} · ` : ""}
+              {t.number}
+            </span>
           </span>
-        ) : checking ? (
-          <span className="text-ink-muted">Checking the entry list…</span>
-        ) : found?.length ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {found.map((e) => (
-              <span key={e.className} className="text-ink-secondary">
-                <span className="text-accent">●</span> {e.className} · #
-                {e.carNo} · {e.driver}
-              </span>
-            ))}
-            {!label.trim() && (
-              <button
-                className="text-accent underline-offset-2 hover:underline"
-                onClick={() => {
-                  setLabel(found[0].className);
-                  saveLabel(found[0].className);
-                }}
-              >
-                Use class name as label
-              </button>
-            )}
-          </div>
-        ) : (
-          <span className="text-warn">Not in this event&apos;s entry list</span>
-        )}
-      </div>
-      {error && <p className="mt-1 text-sm text-red-300">{error}</p>}
-    </div>
-  );
-}
-
-function AddTx({ models }: { models: Model[] }) {
-  const [num, setNum] = useState("");
-  const [label, setLabel] = useState("");
-  const [car, setCar] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const add = () =>
-    start(async () => {
-      setError(null);
-      const r = await addTransponder(num, label, car);
-      if (r.error) setError(r.error);
-      else {
-        setNum("");
-        setLabel("");
-        setCar(null);
-      }
-    });
-
-  return (
-    <div className="mt-4 border-t border-line pt-4">
-      <div className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-muted">
-        Add transponder
-      </div>
-      <form
-        className="flex flex-wrap gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <div className="w-32 shrink-0">
-          <input
-            className={`${input} font-mono`}
-            value={num}
-            onChange={(e) =>
-              setNum(e.target.value.replace(/\D/g, "").slice(0, 10))
-            }
-            placeholder="1234567"
-            inputMode="numeric"
-            aria-label="Transponder number"
-          />
+        </label>
+        <div className="ml-auto">
+          <ModelSelect value={t.carModelId} models={models} onChange={(v) => run(() => updateTransponder(t.id, { carModelId: v }))} />
         </div>
-        <input
-          className={`${input} min-w-0 flex-1`}
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder="Class label (optional)"
-          aria-label="Class label"
-        />
-        <ModelSelect value={car} onChange={setCar} models={models} />
-        <button
-          type="submit"
-          className={btnPrimary}
-          disabled={pending || num.length < 5}
-        >
-          {pending ? "Adding…" : "Add"}
-        </button>
-      </form>
-      {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
+      </div>
+      {active && (
+        <div className="mt-2 text-xs">
+          {!hasEvent ? (
+            <span className="text-ink-muted">Pick an event to check your entries.</span>
+          ) : checking ? (
+            <span className="text-ink-muted">Checking the entry list…</span>
+          ) : found?.length ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {found.map((e) => (
+                <span key={e.className} className="text-ink-secondary">
+                  <span className="text-accent">●</span> {e.className} · #{e.carNo} · {e.driver}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="text-warn">Not in this event&apos;s entry list</span>
+          )}
+        </div>
+      )}
+      {error && <p className="mt-1 text-sm text-red-300">{error}</p>}
     </div>
   );
 }
