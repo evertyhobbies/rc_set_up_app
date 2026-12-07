@@ -282,3 +282,50 @@ export const transponders = pgTable("transponders", {
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------------------
+// Practice history (for the Analysis tab), synced from LiveRC practice pages
+
+export const practiceMonths = pgTable(
+  "practice_months",
+  {
+    trackSlug: text("track_slug").notNull(),
+    month: text("month").notNull(), // "2026-12"
+    complete: boolean("complete").notNull().default(false), // past months don't change
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.trackSlug, t.month], name: "practice_months_pk" })],
+);
+
+export const practiceDays = pgTable(
+  "practice_days",
+  {
+    trackSlug: text("track_slug").notNull(),
+    date: text("date").notNull(), // "2026-12-05"
+    sessions: integer("sessions").notNull().default(0),
+    scannedAt: timestamp("scanned_at"),
+    complete: boolean("complete").notNull().default(false), // scanned after the day was over
+    // Fastest lap per class that day: { "Stock Touring Car (25.5)": { fast: "7.291", driver: "…" } }
+    classBest: jsonb("class_best").notNull().default({}),
+    scannedTx: text("scanned_tx").notNull().default(""), // sorted, comma-joined transponders the scan looked for
+  },
+  (t) => [primaryKey({ columns: [t.trackSlug, t.date], name: "practice_days_pk" })],
+);
+
+export const practiceSessions = pgTable("practice_sessions", {
+  id: text("id").primaryKey(), // LiveRC session id
+  trackSlug: text("track_slug").notNull(),
+  transponder: text("transponder").notNull(),
+  date: text("date").notNull(),
+  at: text("at"), // local wall clock "YYYY-MM-DDTHH:MM:SS"
+  driver: text("driver"),
+  className: text("class_name"),
+  laps: integer("laps").notNull().default(0),
+  length: text("length"),
+  fast: text("fast"),
+  avg: text("avg"),
+  detail: jsonb("detail"), // PracticeDetail: stats + every lap
+  // Future: pin the setup version the car ran in this session
+  setupId: uuid("setup_id").references(() => setups.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

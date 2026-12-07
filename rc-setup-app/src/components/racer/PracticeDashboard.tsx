@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { LeaderRow } from "@/app/api/racer/practice/route";
+import { PracticeAnalysis } from "./PracticeAnalysis";
 import { lapSeconds } from "@/lib/lapTime";
 import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
 
@@ -29,7 +30,7 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
   const [day, setDay] = useState<DayData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const [tab, setTab] = useState<"live" | "laps" | "board">("live");
+  const [tab, setTab] = useState<"live" | "laps" | "board" | "analysis">("live");
   const today = localToday();
 
   // Practice days for the month (latest month by default)
@@ -161,6 +162,7 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
               ["live", "Live timing"],
               ["laps", "Session laps"],
               ["board", "Day leaderboard"],
+              ["analysis", "Analysis"],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -188,6 +190,8 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
         </div>
         {tab === "live" ? (
           <iframe title="LiveRC live timing" src={`https://${trackSlug}.liverc.com/live/scoring/`} className="w-full flex-1 bg-white" />
+        ) : tab === "analysis" ? (
+          <PracticeAnalysis txs={txs} />
         ) : tab === "laps" ? (
           <SessionLaps trackSlug={trackSlug} session={selected} />
         ) : (
