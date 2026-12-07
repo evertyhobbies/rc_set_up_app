@@ -1,0 +1,44 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { lapSeconds } from "@/lib/lapTime";
+import { fetchPracticeSessions, type PracticeSession } from "@/lib/liverc";
+import { getRacerSettings, listTransponders } from "@/lib/racer";
+
+export const dynamic = "force-dynamic";
+
+export type LeaderRow = { driver: string; transponder: string; fast: string | null; laps: number; sessions: number };
+
+/**
+ * GET /api/racer/practice?date=YYYY-MM-DD&today=1 — your practice sessions on that day at the
+ * selected track (matched by your transponders), plus a best-lap leaderboard for your classes.
+ */
+export async function GET(req: NextRequest) {
+  const q = req.nextUrl.searchParams;
+  const date = q.get("date") ?? "";
+  const [s, txs] = await Promise.all([getRacerSettings(), listTransponders()]);
+  if (!s.trackSlug) return NextResponse.json({ error: "Pick a track in Timing settings" }, { status: 400 });
+  const mineTx = new Set(txs.filter((t) => t.active).map((t) => t.number));
+  try {
+    const all = await fetchPracticeSessions(s.trackSlug, date, q.get("today") === "1");
+    const mine = all.filter((x) => mineTx.has(x.transponder)).sort((a, b) => ((a.at ?? "") < (b.at ?? "") ? -1 : 1));
+
+    // Leaderboard: best lap per driver/transponder in each class you ran that day
+    const myClasses = [...new Set(mine.map((m) => m.className))];
+    const leaderboards = myClasses.map((cls) => {
+      const by = new Map<string, LeaderRow>();
+      for (const x of all.filter((a: PracticeSession) => a.className === cls)) {
+        const key = x.transponder || x.driver;
+        const r = by.get(key) ?? { driver: x.driver, transponder: x.transponder, fast: null, laps: 0, sessions: 0 };
+        r.laps += x.laps;
+        r.sessions += 1;
+        if (lapSeconds(x.fast) < lapSeconds(r.fast) || (r.fast === null && x.fast)) r.fast = x.fast;
+        by.set(key, r);
+      }
+      const rows = [...by.values()].sort((a, b) => (lapSeconds(a.fast) || 1e9) - (lapSeconds(b.fast) || 1e9));
+      return { className: cls, rows };
+    });
+
+    return NextResponse.json({ date, total: all.length, sessions: mine, leaderboards, fetchedAt: new Date().toISOString() });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't reach LiveRC" }, { status: 502 });
+  }
+}

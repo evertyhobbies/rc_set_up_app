@@ -4,6 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { setupValues, cars } from "@/db/schema";
+import { ownedCar, ownedSetup } from "@/lib/currentUser";
 
 export async function saveValue(
   setupId: string,
@@ -12,6 +13,9 @@ export async function saveValue(
   value: string,
   path: string
 ) {
+  // Only your own setups, and saved versions are snapshots (read-only)
+  const setup = await ownedSetup(setupId);
+  if (!setup || setup.versionNo !== null) return;
   const cornerCondition = corner ? eq(setupValues.corner, corner) : isNull(setupValues.corner);
 
   const [existing] = await db
@@ -32,6 +36,7 @@ export async function saveValue(
 }
 
 export async function updateCarBodyStyle(carId: string, bodyStyle: string, path: string) {
+  if (!(await ownedCar(carId))) return;
   await db.update(cars).set({ bodyStyle }).where(eq(cars.id, carId));
   revalidatePath(path);
 }

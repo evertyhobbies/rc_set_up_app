@@ -6,6 +6,9 @@ import {
   jsonb,
   timestamp,
   pgEnum,
+  real,
+  boolean,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 // Field data type — how the value is entered/rendered
@@ -14,6 +17,7 @@ export const fieldTypeEnum = pgEnum("field_type", [
   "text",
   "select",
   "computed",
+  "checkbox", // single on/off box from an imported PDF sheet
 ]);
 
 // Which part of the car a field belongs to. Drives both layout (where it
@@ -34,12 +38,41 @@ export const setupKindEnum = pgEnum("setup_kind", ["base", "race"]);
 // A manufacturer + model + class, e.g. Xray / X4 '22 / Touring.
 // `constants` holds model-level values a formula might reference —
 // e.g. { "internal_ratio": 1.9 } for the X4 family's drivetrain calc.
+// ---------------------------------------------------------------------------
+// Racers using the app. role "admin" manages the system catalog (car types,
+// manufacturers, models, sheets, transponder brands); everyone owns their own data.
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email"),
+  name: text("name"),
+  image: text("image"),
+  role: text("role").notNull().default("racer"), // "admin" | "racer" | "disabled"
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Invite-only sign-in: a Google account must be on this list (or already a racer)
+export const invites = pgTable("invites", {
+  email: text("email").primaryKey(), // stored lower-case
+  invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+  note: text("note"),
+  acceptedAt: timestamp("accepted_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const carModels = pgTable("car_models", {
   id: uuid("id").primaryKey().defaultRandom(),
   manufacturer: text("manufacturer").notNull(),
   name: text("name").notNull(), // "X4 '22"
   carClass: text("car_class").notNull(), // "Touring", "Nascar", "F1", "Buggy"
   constants: jsonb("constants").notNull().default({}),
+  // Split out for the Create New wizard (type → manufacturer → scale → model → year).
+  modelName: text("model_name"), // "X4"
+  year: integer("year"), // 2022
+  scale: text("scale"), // "1/10"
+  // Manufacturer's download page for this model/year (setup sheets, manuals, parts lists)
+  downloadsUrl: text("downloads_url"),
+  // NULL = system catalog; set = a racer's private addition
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -53,6 +86,9 @@ export const setupTemplates = pgTable("setup_templates", {
     .references(() => carModels.id),
   version: integer("version").notNull().default(1),
   name: text("name").notNull(), // "Xray X4 '22 — standard"
+  // Set once a manufacturer's editable PDF sheet has been imported.
+  sheetName: text("sheet_name"),
+  sheetFilename: text("sheet_filename"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -66,6 +102,14 @@ export const templateSections = pgTable("template_sections", {
   key: text("key").notNull(), // "transmission", "corner_weight"
   label: text("label").notNull(), // "Transmission"
   sortOrder: integer("sort_order").notNull().default(0),
+  // Set on sections the AI built from an imported sheet: "ai". The crop is the
+  // part of the sheet page (0..1 fractions) shown as this section's drawing.
+  source: text("source"),
+  cropPage: integer("crop_page"),
+  cropX: real("crop_x"),
+  cropY: real("crop_y"),
+  cropW: real("crop_w"),
+  cropH: real("crop_h"),
 });
 
 // A single field: what it's called, how it's entered, where it lives on
@@ -91,6 +135,9 @@ export const templateFields = pgTable("template_fields", {
 // A physical car Tyler owns, tied to the template it's built to.
 export const cars = pgTable("cars", {
   id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   templateId: uuid("template_id")
     .notNull()
     .references(() => setupTemplates.id),
@@ -105,9 +152,14 @@ export const cars = pgTable("cars", {
 // a "race" snapshot copied from base and tied to an event.
 export const setups = pgTable("setups", {
   id: uuid("id").primaryKey().defaultRandom(),
-  carId: uuid("car_id")
+  userId: uuid("user_id")
     .notNull()
-    .references(() => cars.id),
+    .references(() => users.id, { onDelete: "cascade" }),
+  // Legacy per-car setups use car_id. Model/year setups (master + versions) use car_model_id.
+  carId: uuid("car_id").references(() => cars.id),
+  carModelId: uuid("car_model_id").references(() => carModels.id),
+  isMaster: boolean("is_master").notNull().default(false),
+  versionNo: integer("version_no"), // 1, 2, 3… for saved versions; null for the master
   kind: setupKindEnum("kind").notNull().default("base"),
   name: text("name").notNull(), // "Base" or "HTO — Sept club race"
   track: text("track"),
@@ -132,3 +184,214 @@ export const setupValues = pgTable("setup_values", {
   corner: cornerEnum("corner"),
   value: text("value"), // stored as text, parsed per field.type on read
 });
+
+// ---------------------------------------------------------------------------
+// Lookup lists for the Create New wizard. car_models keeps its text columns;
+// these just supply the choices (and grow via "+ Add new").
+export const carTypes = pgTable("car_types", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(), // matches car_models.car_class
+  sortOrder: integer("sort_order").notNull().default(100),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
+});
+
+export const manufacturers = pgTable("manufacturers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(), // matches car_models.manufacturer
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
+});
+
+export const scales = pgTable("scales", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  label: text("label").notNull().unique(), // matches car_models.scale
+  sortOrder: integer("sort_order").notNull().default(100),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
+});
+
+// ---------------------------------------------------------------------------
+// Imported PDF setup sheet. Each page is stored as a rendered image (the
+// sheet artwork without form fields); each PDF form field becomes a widget
+// positioned on that image. Widgets point at a template_field (+ corner), so
+// the sheet view and the summary view read and write the same setup_values.
+export const sheetPages = pgTable(
+  "sheet_pages",
+  {
+    templateId: uuid("template_id")
+      .notNull()
+      .references(() => setupTemplates.id, { onDelete: "cascade" }),
+    pageIndex: integer("page_index").notNull(),
+    width: real("width").notNull(), // PDF points
+    height: real("height").notNull(),
+    mime: text("mime"),
+    imageB64: text("image_b64"),
+  },
+  (t) => [primaryKey({ columns: [t.templateId, t.pageIndex] })]
+);
+
+export const sheetWidgets = pgTable("sheet_widgets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  templateId: uuid("template_id")
+    .notNull()
+    .references(() => setupTemplates.id, { onDelete: "cascade" }),
+  pageIndex: integer("page_index").notNull(),
+  pdfField: text("pdf_field").notNull(), // the PDF's own field name
+  kind: text("kind").notNull(), // text | checkbox | radio | choice
+  exportValue: text("export_value"), // value a checkbox/radio sets when on
+  options: jsonb("options"), // choice options
+  // Position as a 0..1 fraction of the page, top-left origin
+  x: real("x").notNull(),
+  y: real("y").notNull(),
+  w: real("w").notNull(),
+  h: real("h").notNull(),
+  fontSize: real("font_size"),
+  multiline: boolean("multiline").notNull().default(false),
+  align: integer("align").notNull().default(0),
+  // Where this widget's value lives
+  fieldId: uuid("field_id").references(() => templateFields.id, { onDelete: "set null" }),
+  corner: cornerEnum("corner"),
+  // For a corner-scoped field: one box on the sheet that covers a whole axle
+  // ("front" → FL + FR, "rear" → RL + RR)
+  axle: text("axle"),
+  // Display info from the AI build: which section card it sits in, how it reads
+  sectionId: uuid("section_id").references(() => templateSections.id, { onDelete: "set null" }),
+  label: text("label"),
+  unit: text("unit"),
+  choiceLabel: text("choice_label"), // e.g. "4°" for one box of a caster picker
+  sortOrder: integer("sort_order"),
+});
+
+// ---------------------------------------------------------------------------
+// Reference files per model/year (manual, parts list, exploded view…), stored in Vercel Blob (private)
+export const modelFiles = pgTable("model_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  carModelId: uuid("car_model_id")
+    .notNull()
+    .references(() => carModels.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // manual | parts_list | exploded_view | other
+  title: text("title").notNull(),
+  filename: text("filename").notNull(),
+  pathname: text("pathname").notNull(), // Blob pathname
+  contentType: text("content_type"),
+  size: integer("size"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Where sheet values appear on the Summary drawing
+export const summarySlots = pgTable("summary_slots", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  templateId: uuid("template_id")
+    .notNull()
+    .references(() => setupTemplates.id, { onDelete: "cascade" }),
+  zone: text("zone").notNull(), // front | rear | FL | FR | RL | RR | center
+  pdfField: text("pdf_field").notNull(), // the sheet box shown
+  label: text("label").notNull(),
+  unit: text("unit"),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+// ---------------------------------------------------------------------------
+// Racer Dashboard: which LiveRC track/event to follow, and timer settings (one row per racer)
+export const racerSettings = pgTable("racer_settings", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  trackSlug: text("track_slug"), // "dollarhobbyz" → dollarhobbyz.liverc.com
+  trackName: text("track_name"),
+  eventId: text("event_id"),
+  eventName: text("event_name"),
+  eventDate: text("event_date"), // YYYY-MM-DD
+  turnaroundSec: integer("turnaround_sec").notNull().default(90),
+  alertMin: integer("alert_min").notNull().default(10),
+  tireSauceMin: integer("tire_sauce_min"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Transponder manufacturers (lookup). Built-in list plus the racer's own additions.
+export const transponderBrands = pgTable("transponder_brands", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  system: text("system"), // timing system it works with
+  notes: text("notes"),
+  builtin: boolean("builtin").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(100),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }), // NULL = system list
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// The racer's transponders, each with their own label for the class/car it's in
+export const transponders = pgTable("transponders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  number: text("number").notNull(),
+  brandId: uuid("brand_id").references(() => transponderBrands.id, { onDelete: "set null" }),
+  classLabel: text("class_label"), // the racer's alias for it, e.g. "25.5 TC"
+  carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Practice history (for the Analysis tab), synced from LiveRC practice pages
+
+export const practiceMonths = pgTable(
+  "practice_months",
+  {
+    trackSlug: text("track_slug").notNull(),
+    month: text("month").notNull(), // "2026-12"
+    complete: boolean("complete").notNull().default(false), // past months don't change
+    fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.trackSlug, t.month], name: "practice_months_pk" })],
+);
+
+export const practiceDays = pgTable(
+  "practice_days",
+  {
+    trackSlug: text("track_slug").notNull(),
+    date: text("date").notNull(), // "2026-12-05"
+    sessions: integer("sessions").notNull().default(0),
+    scannedAt: timestamp("scanned_at"),
+    complete: boolean("complete").notNull().default(false), // scanned after the day was over
+    // Fastest lap per class that day: { "Stock Touring Car (25.5)": { fast: "7.291", driver: "…" } }
+    classBest: jsonb("class_best").notNull().default({}),
+    scannedTx: text("scanned_tx").notNull().default(""), // sorted, comma-joined transponders the scan looked for
+  },
+  (t) => [primaryKey({ columns: [t.trackSlug, t.date], name: "practice_days_pk" })],
+);
+
+export const practiceSessions = pgTable("practice_sessions", {
+  id: text("id").primaryKey(), // LiveRC session id
+  trackSlug: text("track_slug").notNull(),
+  transponder: text("transponder").notNull(),
+  date: text("date").notNull(),
+  at: text("at"), // local wall clock "YYYY-MM-DDTHH:MM:SS"
+  driver: text("driver"),
+  className: text("class_name"),
+  laps: integer("laps").notNull().default(0),
+  length: text("length"),
+  fast: text("fast"),
+  avg: text("avg"),
+  detail: jsonb("detail"), // PracticeDetail: stats + every lap
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Which setup a racer ran in a practice session (personal; sessions are shared LiveRC data)
+export const practicePins = pgTable(
+  "practice_pins",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => practiceSessions.id, { onDelete: "cascade" }),
+    setupId: uuid("setup_id")
+      .notNull()
+      .references(() => setups.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.sessionId], name: "practice_pins_pk" })],
+);

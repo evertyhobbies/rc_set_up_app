@@ -1,12 +1,22 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { migrate } from "drizzle-orm/neon-http/migrator";
+import { isAdmin } from "@/lib/currentUser";
 import { NextResponse } from "next/server";
 
 // Visit /api/setup/migrate once after deploying, with DATABASE_URL set in
 // Vercel's project env vars, to apply the schema. Safe to re-visit — Drizzle
 // tracks which migrations already ran and skips them.
 export async function GET() {
+  // Admin only once sign-in is set up. Until the admin's email is on file (the
+  // first run of migration 0009), it stays open so that migration can run.
+  if (process.env.AUTH_GOOGLE_ID || process.env.VERCEL) {
+    const bootstrapped = await neon(process.env.DATABASE_URL!)`SELECT 1 FROM users WHERE role = 'admin' AND email IS NOT NULL LIMIT 1`
+      .then((r) => r.length > 0)
+      .catch(() => true); // can't tell: fail closed
+    if (bootstrapped && !(await isAdmin().catch(() => false)))
+      return NextResponse.json({ ok: false, error: "Admins only" }, { status: 403 });
+  }
   try {
     const sql = neon(process.env.DATABASE_URL!);
     const db = drizzle(sql);
