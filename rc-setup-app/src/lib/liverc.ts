@@ -176,7 +176,10 @@ function roundOrder(name: string, idx: number) {
   return n ? Number(n[1]) : 500 - idx;
 }
 
-export function parseEventPage(html: string): { heatSheets: HeatSheetRef[]; completed: Completed[] } {
+export type RankingRef = { label: string; p: string; id: string; o: string | null };
+export const RANKING_PAGES = ["event_overall_ranking", "view_points", "view_round_ranking", "view_multi_main_result"];
+
+export function parseEventPage(html: string): { heatSheets: HeatSheetRef[]; completed: Completed[]; rankings: RankingRef[] } {
   const heatSheets: HeatSheetRef[] = [];
   let i = 0;
   for (const m of html.matchAll(/view_heat_sheet(?:&amp;|&)id=(\d+)"[^>]*>([\s\S]*?)<\/a>/g)) {
@@ -191,7 +194,12 @@ export function parseEventPage(html: string): { heatSheets: HeatSheetRef[]; comp
     const no = name.match(/^Race\s+(\d+)/i);
     completed.push({ raceNo: no ? Number(no[1]) : null, name, at: wallClock(text(m[2])) });
   }
-  return { heatSheets, completed };
+  const rankings: RankingRef[] = [];
+  for (const m of html.matchAll(/href="[^"]*\?p=([a-z_]+)(?:&amp;|&)id=(\d+)(?:(?:&amp;|&)o=([a-z_]+))?"[^>]*>([\s\S]*?)<\/a>/g)) {
+    if (!RANKING_PAGES.includes(m[1]) || rankings.some((r) => r.p === m[1] && r.id === m[2] && r.o === (m[3] ?? null))) continue;
+    rankings.push({ p: m[1], id: m[2], o: m[3] ?? null, label: text(m[4]) });
+  }
+  return { heatSheets, completed, rankings };
 }
 
 function lengthSec(s: string): number | null {
@@ -307,4 +315,55 @@ export async function fetchRaceResult(slug: string, id: string) {
   if (!isSlug(slug) || !/^\d+$/.test(id)) throw new Error("Bad race result");
   // Finished results don't change, so these can be cached for a while
   return parseRaceResult(await get(`https://${slug}.liverc.com/results/?p=view_race_result&id=${id}`, 600));
+}
+
+// ---------------------------------------------------------------------------
+// Overall results & rankings pages: one table per class, read generically
+
+export type StandingsCell = { text: string; bold: boolean; resultId: string | null };
+export type StandingsTable = { title: string; note: string | null; columns: string[]; rows: StandingsCell[][] };
+
+export function parseStandings(html: string): StandingsTable[] {
+  const out: StandingsTable[] = [];
+  for (const t of html.matchAll(/<table[\s\S]*?<\/table>/g)) {
+    const table = t[0];
+    const thead = table.match(/<thead>([\s\S]*?)<\/thead>/)?.[1] ?? "";
+    const headRows = [...thead.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((r) => [...r[1].matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((c) => c[1]));
+    if (!headRows.length) continue;
+    const columns = headRows[headRows.length - 1].map((c) => text(c));
+    if (!columns.some((c) => /driver/i.test(c))) continue;
+    let title = "";
+    let note: string | null = null;
+    if (headRows.length > 1) {
+      const first = headRows[0].join(" ");
+      const h = first.match(/class="class_header">([\s\S]*?)<\/div>/);
+      title = h ? text(h[1]) : "";
+      const rest = text(h ? first.replace(h[0], "") : first);
+      note = rest || null;
+    }
+    const body = table.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1] ?? "";
+    const rows = [...body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
+      .map((r) =>
+        [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => ({
+          text: text(c[1]),
+          bold: /<b>|<strong>/.test(c[1]),
+          resultId: c[1].match(/view_race_result(?:&amp;|&)id=(\d+)/)?.[1] ?? null,
+        })),
+      )
+      .filter((r) => r.length > 1);
+    // Drop columns that are empty in every row (Brand, Country…)
+    const keep = columns.map((_, i) => rows.some((r) => r[i]?.text));
+    out.push({
+      title,
+      note,
+      columns: columns.filter((_, i) => keep[i]),
+      rows: rows.map((r) => r.filter((_, i) => keep[i])),
+    });
+  }
+  return out;
+}
+
+export async function fetchStandings(slug: string, p: string, id: string, o: string | null) {
+  if (!isSlug(slug) || !RANKING_PAGES.includes(p) || !/^\d+$/.test(id) || (o && !/^[a-z_]+$/.test(o))) throw new Error("Bad page");
+  return parseStandings(await get(`https://${slug}.liverc.com/results/?p=${p}&id=${id}${o ? `&o=${o}` : ""}`, 30));
 }

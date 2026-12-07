@@ -1,4 +1,4 @@
-import { fetchEventPage, fetchHeatSheet, fetchRaceResult, type HsRace } from "./liverc";
+import { fetchEventPage, fetchHeatSheet, fetchRaceResult, type HsRace, type RankingRef } from "./liverc";
 
 /** A race still to run, in the order the track will run it. */
 export type QueueRace = {
@@ -39,6 +39,7 @@ export type Schedule = {
   fetchedAt: string;
   rounds: string[];
   heatSheets: { id: string; name: string }[]; // in LiveRC's list order (latest round first)
+  rankings: RankingRef[]; // Overall Results & Rankings pages, in LiveRC's order
   lastCompletedAt: string | null; // track-local wall clock "YYYY-MM-DDTHH:MM"
   lastCompletedName: string | null;
   queue: QueueRace[];
@@ -133,6 +134,7 @@ export async function buildSchedule(slug: string, eventId: string, txs: string[]
   return {
     fetchedAt: new Date().toISOString(),
     rounds: page.heatSheets.map((h) => h.name),
+    rankings: page.rankings,
     heatSheets: [...page.heatSheets].sort((a, b) => a.listIdx - b.listIdx).map((h) => ({ id: h.id, name: h.name })),
     lastCompletedAt: latest?.at ?? null,
     lastCompletedName: latest?.name ?? null,

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chime, notify } from "@/lib/alerts";
 import { estimateStarts, type MyRace, type Schedule } from "@/lib/raceSchedule";
 import { HeatInfo } from "./HeatInfo";
+import { Standings } from "./Standings";
 
 type Tx = {
   number: string;
@@ -82,7 +83,7 @@ export function RaceDashboard({
   const [data, setData] = useState<Schedule | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [feed, setFeed] = useState<"scoring" | "live" | "heats">("scoring");
+  const [feed, setFeed] = useState<"scoring" | "live" | "heats" | "results">("scoring");
   const fire = useFired(eventId);
 
   const load = useCallback(async () => {
@@ -168,6 +169,7 @@ export function RaceDashboard({
     const i = queuePos.get(key);
     return est && i !== undefined ? est.starts[i] : null;
   };
+  const myNames = useMemo(() => new Set((data?.mine ?? []).map((m) => m.driver.toUpperCase())), [data]);
   const myTx = useMemo(() => new Set(txs.map((t) => t.number)), [txs]);
   // Heat info opens on the round with your next race, else the round running now
   const defaultRound =
@@ -280,7 +282,7 @@ export function RaceDashboard({
       {/* Right: LiveRC live feed */}
       <div className="flex min-h-[70vh] flex-col overflow-hidden rounded-md border border-line bg-surface-1 lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]">
         <div className="flex items-center gap-1 border-b border-line p-1">
-          {(["scoring", "live", "heats"] as const).map((f) => (
+          {(["scoring", "live", "heats", "results"] as const).map((f) => (
             <button
               key={f}
               onClick={() => setFeed(f)}
@@ -295,7 +297,7 @@ export function RaceDashboard({
           ))}
           <a
             href={
-              feed === "heats"
+              feed === "heats" || feed === "results"
                 ? `https://${trackSlug}.liverc.com/results/?p=view_event&id=${eventId}`
                 : `https://${trackSlug}.liverc.com/live/${feed === "scoring" ? "scoring/" : ""}`
             }
@@ -306,7 +308,9 @@ export function RaceDashboard({
             Open LiveRC ↗
           </a>
         </div>
-        {feed === "heats" ? (
+        {feed === "results" ? (
+          <Standings trackSlug={trackSlug} rankings={data?.rankings ?? []} myNames={myNames} />
+        ) : feed === "heats" ? (
           <HeatInfo
             trackSlug={trackSlug}
             eventId={eventId}
