@@ -172,5 +172,10 @@ export async function practiceHistory(slug: string, tx: string) {
     : [];
   const classBest: Record<string, Record<string, { fast: string; driver: string }>> = {};
   for (const d of days) classBest[d.date] = d.classBest as Record<string, { fast: string; driver: string }>;
-  return { sessions, classBest };
+  // Every practice day at the track we know about (for the calendar)
+  const trackDays = await db
+    .select({ date: practiceDays.date, sessions: practiceDays.sessions })
+    .from(practiceDays)
+    .where(and(eq(practiceDays.trackSlug, slug), sql`${practiceDays.sessions} > 0`));
+  return { sessions, classBest, trackDays };
 }

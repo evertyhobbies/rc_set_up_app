@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyze, type Analysis, type ClassBest, type HistSession, type SessionMetrics } from "@/lib/practiceAnalysis";
 import type { SyncProgress } from "@/lib/practiceSync";
+import { DayPicker, latestEvent } from "./DayPicker";
 
 type Tx = { number: string; classLabel: string | null; carLabel: string | null };
-type Range = "all" | "90" | "30";
 
 const f3 = (n: number) => (Number.isFinite(n) ? n.toFixed(3) : "–");
 const fmtDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -17,12 +17,14 @@ const monthLabel = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateStrin
  */
 export function PracticeAnalysis({ txs }: { txs: Tx[] }) {
   const [tx, setTx] = useState(txs[0]?.number ?? "");
-  const [range, setRange] = useState<Range>("all");
+  const [days, setDays] = useState<string[] | null>(null); // selected practice days; null = not chosen yet
   const [monthsBack, setMonthsBack] = useState(6);
   const [sync, setSync] = useState<SyncProgress | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hist, setHist] = useState<{ sessions: HistSession[]; classBest: ClassBest } | null>(null);
+  const [hist, setHist] = useState<{ sessions: HistSession[]; classBest: ClassBest; trackDays: { date: string; sessions: number }[] } | null>(
+    null,
+  );
   const run = useRef(0);
 
   const loadHistory = useCallback(async (t: string) => {
@@ -63,8 +65,21 @@ export function PracticeAnalysis({ txs }: { txs: Tx[] }) {
   }, [monthsBack]);
   useEffect(() => {
     setHist(null);
+    setDays(null);
     loadHistory(tx);
   }, [tx, loadHistory]);
+
+  // Default to your latest event: the most recent run of practice days close together
+  useEffect(() => {
+    if (hist && days === null && hist.sessions.length) setDays(latestEvent(hist.sessions.map((x) => x.date)));
+  }, [hist, days]);
+
+  const myDays = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const x of hist?.sessions ?? []) m.set(x.date, (m.get(x.date) ?? 0) + 1);
+    return m;
+  }, [hist]);
+  const trackDays = useMemo(() => new Map((hist?.trackDays ?? []).map((d) => [d.date, d.sessions])), [hist]);
   useEffect(() => {
     if (!syncing) loadHistory(tx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -72,12 +87,12 @@ export function PracticeAnalysis({ txs }: { txs: Tx[] }) {
 
   const analysis: Analysis | null = useMemo(() => {
     if (!hist) return null;
-    const cutoff = range === "all" ? "" : new Date(Date.now() - Number(range) * 86400000).toISOString().slice(0, 10);
+    const pick = new Set(days ?? []);
     return analyze(
-      hist.sessions.filter((s) => s.date >= cutoff),
+      hist.sessions.filter((s) => pick.has(s.date)),
       hist.classBest,
     );
-  }, [hist, range]);
+  }, [hist, days]);
 
   const t = txs.find((x) => x.number === tx);
 
@@ -96,16 +111,9 @@ export function PracticeAnalysis({ txs }: { txs: Tx[] }) {
             {x.classLabel || x.number}
           </button>
         ))}
-        <select
-          aria-label="Date range"
-          value={range}
-          onChange={(e) => setRange(e.target.value as Range)}
-          className="ml-auto rounded-md border border-line bg-surface-2 px-2 py-1 text-sm text-ink-primary outline-none focus:border-accent"
-        >
-          <option value="all">All synced</option>
-          <option value="90">Last 90 days</option>
-          <option value="30">Last 30 days</option>
-        </select>
+        <div className="ml-auto">
+          <DayPicker myDays={myDays} trackDays={trackDays} selected={days ?? []} onChange={setDays} />
+        </div>
       </div>
 
       {/* Sync status */}
@@ -136,10 +144,10 @@ export function PracticeAnalysis({ txs }: { txs: Tx[] }) {
 
       {!analysis ? (
         <p className="text-sm text-ink-muted">Loading your runs…</p>
+      ) : !hist?.sessions.length ? (
+        <p className="text-sm text-ink-muted">No practice runs on {t?.classLabel || tx} at this track in the synced history yet.</p>
       ) : analysis.sessions.length === 0 ? (
-        <p className="text-sm text-ink-muted">
-          No practice runs on {t?.classLabel || tx} at this track {range === "all" ? "in the synced history" : "in this range"} yet.
-        </p>
+        <p className="text-sm text-ink-muted">Pick the practice days to analyze from the calendar above.</p>
       ) : (
         <>
           <Headline a={analysis} carLabel={t?.carLabel ?? null} />
