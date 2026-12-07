@@ -292,7 +292,9 @@ export function RaceDashboard({
                 ? "Live timing"
                 : f === "live"
                   ? "Video + timing"
-                  : "Heat info"}
+                  : f === "heats"
+                    ? "Heat info"
+                    : "Results & rankings"}
             </button>
           ))}
           <a
