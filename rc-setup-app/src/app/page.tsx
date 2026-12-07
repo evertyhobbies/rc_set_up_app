@@ -3,7 +3,7 @@ import Link from "next/link";
 const tiles = [
   { href: "/models", title: "Model Select", desc: "Your cars, setups and setup sheets", ready: true },
   { href: "/files", title: "Files", desc: "Manuals, parts lists, exploded views", ready: true },
-  { href: "/links", title: "Live RC Links", desc: "Live timing, results, streams", ready: false },
+  { href: "/racer", title: "Racer Dashboard", desc: "Your heats, countdowns and LiveRC live timing", ready: true },
   { href: "/parts", title: "Find Parts", desc: "Part numbers and where to buy", ready: false },
 ];
 

@@ -36,6 +36,13 @@
       "when": 1795467114179,
       "tag": "0004_model_downloads_url",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796700000000,
+      "tag": "0005_racer_timing",
+      "breakpoints": true
     }
   ]
 }

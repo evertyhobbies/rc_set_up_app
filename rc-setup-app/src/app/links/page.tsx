@@ -1,5 +1,5 @@
-import { ComingSoon } from "@/components/ComingSoon";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <ComingSoon title="Live RC Links" />;
+  redirect("/racer");
 }

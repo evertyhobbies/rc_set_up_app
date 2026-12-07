@@ -256,3 +256,29 @@ export const summarySlots = pgTable("summary_slots", {
   unit: text("unit"),
   sortOrder: integer("sort_order").notNull().default(0),
 });
+
+// ---------------------------------------------------------------------------
+// Racer Dashboard: which LiveRC track/event to follow, and timer settings (one row, id "me")
+export const racerSettings = pgTable("racer_settings", {
+  id: text("id").primaryKey().default("me"),
+  trackSlug: text("track_slug"), // "dollarhobbyz" → dollarhobbyz.liverc.com
+  trackName: text("track_name"),
+  eventId: text("event_id"),
+  eventName: text("event_name"),
+  eventDate: text("event_date"), // YYYY-MM-DD
+  turnaroundSec: integer("turnaround_sec").notNull().default(90),
+  alertMin: integer("alert_min").notNull().default(10),
+  tireSauceMin: integer("tire_sauce_min"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// The racer's transponders, each with their own label for the class/car it's in
+export const transponders = pgTable("transponders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  number: text("number").notNull(),
+  classLabel: text("class_label"),
+  carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
