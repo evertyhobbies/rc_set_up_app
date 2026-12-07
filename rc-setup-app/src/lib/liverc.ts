@@ -336,8 +336,8 @@ export function parseStandings(html: string): StandingsTable[] {
     let note: string | null = null;
     if (headRows.length > 1) {
       const first = headRows[0].join(" ");
-      const h = first.match(/class="class_header">([\s\S]*?)<\/div>/);
-      title = h ? text(h[1]) : "";
+      const h = first.match(/<(div|span)[^>]*class="class_header"[^>]*>([\s\S]*?)<\/\1>/);
+      title = h ? text(h[2]) : "";
       const rest = text(h ? first.replace(h[0], "") : first);
       note = rest || null;
     }
