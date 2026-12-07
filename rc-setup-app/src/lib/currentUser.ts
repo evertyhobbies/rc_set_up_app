@@ -3,36 +3,42 @@ import { and, asc, eq, isNull, or, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/db";
 import { carModels, cars, setupTemplates, setups, users } from "@/db/schema";
+import { auth } from "@/auth";
 
 export type CurrentUser = { id: string; role: string; name: string | null; email: string | null };
 
+export class NotSignedIn extends Error {
+  constructor() {
+    super("Sign in first");
+  }
+}
+
+const cols = { id: users.id, role: users.role, name: users.name, email: users.email };
+
 /**
- * The signed-in racer. Until login is added this is the app's owner (the admin
- * user created by migration 0008); every personal query goes through here, so
- * switching to real sessions later only changes this function.
+ * The signed-in racer (from the Google sign-in session). Every personal query
+ * goes through here. Local development without login configured falls back to
+ * the owner (or AS_USER_ID); on Vercel a session is always required.
  */
 export const currentUser = cache(async (): Promise<CurrentUser> => {
-  // Local testing only (never on Vercel): act as another racer
-  const as = !process.env.VERCEL ? process.env.AS_USER_ID : undefined;
-  if (as) {
-    const [t] = await db
-      .select({ id: users.id, role: users.role, name: users.name, email: users.email })
-      .from(users)
-      .where(eq(users.id, as));
+  const loginConfigured = !!process.env.AUTH_GOOGLE_ID || !!process.env.VERCEL;
+  if (loginConfigured) {
+    const session = await auth();
+    const id = (session?.user as { id?: string } | undefined)?.id;
+    if (!id) throw new NotSignedIn();
+    const [u] = await db.select(cols).from(users).where(eq(users.id, id));
+    if (!u || u.role === "disabled") throw new NotSignedIn();
+    return u;
+  }
+
+  // Local testing only: act as another racer
+  if (process.env.AS_USER_ID) {
+    const [t] = await db.select(cols).from(users).where(eq(users.id, process.env.AS_USER_ID));
     if (t) return t;
   }
-  const [u] = await db
-    .select({ id: users.id, role: users.role, name: users.name, email: users.email })
-    .from(users)
-    .where(eq(users.role, "admin"))
-    .orderBy(asc(users.createdAt))
-    .limit(1);
+  const [u] = await db.select(cols).from(users).where(eq(users.role, "admin")).orderBy(asc(users.createdAt)).limit(1);
   if (u) return u;
-  // Fresh database: create the owner
-  const [created] = await db
-    .insert(users)
-    .values({ name: "Owner", role: "admin" })
-    .returning({ id: users.id, role: users.role, name: users.name, email: users.email });
+  const [created] = await db.insert(users).values({ name: "Owner", role: "admin" }).returning(cols);
   return created;
 });
 

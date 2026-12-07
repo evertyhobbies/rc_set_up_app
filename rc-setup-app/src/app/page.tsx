@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AccountBar } from "@/components/AccountBar";
 
 const tiles = [
   { href: "/models", title: "Model Select", desc: "Your cars, setups and setup sheets", ready: true },
@@ -7,7 +8,9 @@ const tiles = [
   { href: "/parts", title: "Find Parts", desc: "Part numbers and where to buy", ready: false },
 ];
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-10">
       <div className="mb-8">
@@ -32,8 +35,9 @@ export default function HomePage() {
         ))}
       </div>
       <Link href="/admin" className="mt-6 inline-block text-sm text-ink-muted hover:text-accent">
-        Admin · model database →
+        Admin →
       </Link>
+      <AccountBar />
     </main>
   );
 }

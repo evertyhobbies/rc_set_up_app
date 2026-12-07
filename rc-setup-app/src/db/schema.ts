@@ -46,7 +46,16 @@ export const users = pgTable("users", {
   email: text("email"),
   name: text("name"),
   image: text("image"),
-  role: text("role").notNull().default("racer"), // "admin" | "racer"
+  role: text("role").notNull().default("racer"), // "admin" | "racer" | "disabled"
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Invite-only sign-in: a Google account must be on this list (or already a racer)
+export const invites = pgTable("invites", {
+  email: text("email").primaryKey(), // stored lower-case
+  invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+  note: text("note"),
+  acceptedAt: timestamp("accepted_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
