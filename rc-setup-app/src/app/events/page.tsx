@@ -86,6 +86,7 @@ export default async function EventsPage() {
               bestFinish?: { pos: number; of: number; label: string } | null;
               bestLap?: string | null;
               avgRating?: number | null;
+              byCar?: { car: string | null; bestFinish?: { pos: number; of: number } | null; bestLap?: string | null; avgRating?: number | null }[];
             };
             return (
               <Link
@@ -107,22 +108,27 @@ export default async function EventsPage() {
                     {[e.trackName, sm.cars?.join(", "), `${sm.runs ?? 0} run${sm.runs === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                <div className="flex shrink-0 gap-3 font-mono text-xs text-ink-secondary">
-                  {sm.bestFinish && (
-                    <span>
-                      best <span className="text-ink-primary">P{sm.bestFinish.pos}</span>/{sm.bestFinish.of}
-                    </span>
-                  )}
-                  {sm.bestLap && (
-                    <span>
-                      fast <span className="text-ink-primary">{sm.bestLap}</span>
-                    </span>
-                  )}
-                  {sm.avgRating != null && (
-                    <span>
-                      feel <span className="text-ink-primary">{sm.avgRating}</span>/10
-                    </span>
-                  )}
+                <div className="shrink-0 space-y-0.5 font-mono text-xs text-ink-secondary">
+                  {(sm.byCar?.length ? sm.byCar : [{ car: null, ...sm }]).map((c, i) => (
+                    <div key={i} className="flex flex-wrap justify-end gap-3">
+                      {c.car && sm.byCar && sm.byCar.length > 1 && <span className="font-sans text-ink-muted">{c.car}</span>}
+                      {c.bestFinish && (
+                        <span>
+                          best <span className="text-ink-primary">P{c.bestFinish.pos}</span>/{c.bestFinish.of}
+                        </span>
+                      )}
+                      {c.bestLap && (
+                        <span>
+                          fast <span className="text-ink-primary">{c.bestLap}</span>
+                        </span>
+                      )}
+                      {c.avgRating != null && (
+                        <span>
+                          feel <span className="text-ink-primary">{c.avgRating}</span>/10
+                        </span>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </Link>
             );

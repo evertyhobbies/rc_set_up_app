@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { currentUserId } from "@/lib/currentUser";
 import { getLogbookEntry, type LogResult } from "@/lib/logbook";
 import { setupChanges } from "@/lib/practicePins";
-import { BALANCE, FEEL, balanceWords, type Feedback } from "@/lib/feedback";
-import { prepSummary, type Prep } from "@/lib/prep";
+import { BALANCE, FEEL, balanceWords, normalizeFeedback, type Feedback } from "@/lib/feedback";
+import { normalizePrep, prepSummary } from "@/lib/prep";
 import { lapSeconds } from "@/lib/lapTime";
 import { isUuid } from "@/lib/rows";
 import { PageHeader } from "@/components/PageHeader";
@@ -19,6 +19,29 @@ const ordinal = (n: number) => {
   const v = n % 100;
   return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
 };
+const unknownClass = (c: string | null) => !c || /unknown class/i.test(c);
+
+/** Stats for one car's runs, so different cars/classes are never mixed. */
+function carStats(runs: { result: unknown; feedback: unknown; setupId: string | null }[]) {
+  const res = runs.map((r) => r.result as LogResult);
+  const laps = res.map((r) => lapSeconds(r.fastLap)).filter(Number.isFinite);
+  const finishes = res.filter((r) => r.pos).sort((a, b) => a.pos! - b.pos!);
+  const ratings = runs.map((r) => (r.feedback as Feedback | null)?.rating).filter((x): x is number => typeof x === "number");
+  const cons = res.map((r) => parseFloat(String(r.consistency ?? ""))).filter(Number.isFinite);
+  const totalLaps = res.reduce((n, r) => n + (r.laps ?? (r.lapsTime ? parseInt(r.lapsTime, 10) || 0 : 0)), 0);
+  return {
+    runs: runs.length,
+    best: finishes[0] ?? null,
+    wins: finishes.filter((r) => r.pos === 1).length,
+    fast: laps.length ? Math.min(...laps) : NaN,
+    rating: ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null,
+    rated: ratings.length,
+    consistency: cons.length ? cons.reduce((a, b) => a + b, 0) / cons.length : NaN,
+    laps: totalLaps,
+    setups: new Set(runs.map((r) => r.setupId).filter(Boolean)).size,
+  };
+}
+
 const ratingColor = (r: number) => (r <= 3 ? "bg-red-400/80" : r <= 6 ? "bg-warn/80" : r <= 8 ? "bg-accent/80" : "bg-emerald-400/90");
 
 /** One saved logbook entry: every run with its result, car, setup (and what changed), prep and feedback. */
@@ -41,37 +64,55 @@ export default async function LogbookEntryPage({ params }: { params: Promise<{ i
     });
   const changes = await setupChanges(pairs);
 
-  const sm = e.summary as { runs?: number; bestLap?: string | null; bestFinish?: { pos: number; of: number; label: string } | null; avgRating?: number | null; versions?: string[] };
-  const bestLap = lapSeconds(sm.bestLap);
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-5 py-8">
       <PageHeader back="/events" eyebrow={`${e.kind === "race" ? "Race event" : "Practice day"} · ${fmt(e.date)}`} title={e.name} sub={e.trackName ?? e.trackSlug} />
       <LogbookHeader id={e.id} name={e.name} notes={e.notes ?? ""} savedAt={e.savedAt.toISOString()} />
 
-      <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Tile label="Runs" value={String(sm.runs ?? e.runs.length)} />
-        <Tile label="Best finish" value={sm.bestFinish ? `${ordinal(sm.bestFinish.pos)}/${sm.bestFinish.of}` : "–"} sub={sm.bestFinish?.label} />
-        <Tile label="Fast lap" value={sm.bestLap ?? "–"} />
-        <Tile label="Avg feel" value={sm.avgRating != null ? `${sm.avgRating}/10` : "–"} sub={sm.versions?.length ? `${sm.versions.length} setup${sm.versions.length === 1 ? "" : "s"}` : undefined} />
-      </div>
+      {groups.size > 1 && (
+        <p className="mb-3 text-xs text-ink-muted">
+          {e.runs.length} runs on {groups.size} cars. Each car has its own summary below.
+        </p>
+      )}
 
       {[...groups.entries()].map(([tx, runs]) => (
         <section key={tx} className="mb-5 overflow-hidden rounded-xl border border-line bg-surface-1">
           <div className="border-b border-line px-4 py-3">
             <div className="text-sm font-medium text-ink-primary">{runs[0].carLabel ?? "No car linked"}</div>
             <div className="text-xs text-ink-muted">
-              {[runs[0].className, tx && `transponder ${tx}`].filter(Boolean).join(" · ")}
+              {[runs.find((r) => !unknownClass(r.className))?.className, tx && `transponder ${tx}`].filter(Boolean).join(" · ")}
             </div>
+            {(() => {
+              const st = carStats(runs);
+              return (
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  <Tile label="Runs" value={String(st.runs)} sub={st.laps ? `${st.laps} laps` : undefined} />
+                  <Tile
+                    label="Best finish"
+                    value={st.best ? `${ordinal(st.best.pos!)}/${st.best.of}` : "–"}
+                    sub={st.wins ? `${st.wins} win${st.wins === 1 ? "" : "s"}` : undefined}
+                  />
+                  <Tile label="Fast lap" value={Number.isFinite(st.fast) ? st.fast.toFixed(3) : "–"} />
+                  <Tile label="Consistency" value={Number.isFinite(st.consistency) ? `${st.consistency.toFixed(1)}%` : "–"} sub="average" />
+                  <Tile
+                    label="Avg feel"
+                    value={st.rating != null ? `${st.rating}/10` : "–"}
+                    sub={[st.rated ? `${st.rated} rated` : null, st.setups ? `${st.setups} setup${st.setups === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ") || undefined}
+                  />
+                </div>
+              );
+            })()}
           </div>
           <ul>
             {runs.map((r, i) => {
               const res = r.result as LogResult;
-              const prep = r.prep as Prep | null;
-              const fb = r.feedback as Feedback | null;
+              const prep = r.prep ? normalizePrep(r.prep) : null;
+              const fb = r.feedback ? normalizeFeedback(r.feedback) : null;
               const prev = runs.slice(0, i).reverse().find((x) => x.setupId)?.setupId;
               const ch = r.setupId && prev && prev !== r.setupId ? changes[`${prev}>${r.setupId}`] : undefined;
-              const isBest = Number.isFinite(bestLap) && lapSeconds(res.fastLap) === bestLap;
+              const carBest = carStats(runs).fast;
+              const isBest = Number.isFinite(carBest) && lapSeconds(res.fastLap) === carBest;
               return (
                 <li key={r.id} className="grid gap-x-4 gap-y-2 border-b border-line px-4 py-3 last:border-0 md:grid-cols-[9rem_11rem_1fr_1fr]">
                   {/* Run + result */}

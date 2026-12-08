@@ -59,6 +59,14 @@ async function notesFor(userId: string, ids: string[]) {
 }
 
 function summarize(rows: RunRow[]) {
+  // Per car (transponder), so one car's results never mix with another's
+  const byTx = new Map<string, RunRow[]>();
+  for (const r of rows) byTx.set(r.transponder ?? "", [...(byTx.get(r.transponder ?? "") ?? []), r]);
+  const byCar = [...byTx.values()].map((rs) => ({ car: rs[0].carLabel ?? rs[0].className ?? "Car", ...overall(rs) }));
+  return { ...overall(rows), cars: [...new Set(rows.map((r) => r.carLabel).filter(Boolean))], byCar };
+}
+
+function overall(rows: RunRow[]) {
   const res = rows.map((r) => r.result as LogResult);
   const laps = res.map((r) => lapSeconds(r.fastLap)).filter(Number.isFinite);
   const finishes = rows.filter((r) => (r.result as LogResult).pos);
@@ -67,7 +75,6 @@ function summarize(rows: RunRow[]) {
   return {
     runs: rows.length,
     classes: [...new Set(rows.map((r) => r.className).filter(Boolean))],
-    cars: [...new Set(rows.map((r) => r.carLabel).filter(Boolean))],
     bestLap: laps.length ? Math.min(...laps).toFixed(3) : null,
     bestFinish: best ? { pos: (best.result as LogResult).pos, of: (best.result as LogResult).of, label: best.label } : null,
     avgRating: ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null,
@@ -210,7 +217,7 @@ export async function savePracticeDay(userId: string, date: string) {
       transponder: x.transponder,
       carModelId: c.carModelId,
       carLabel: c.carLabel,
-      className: x.className || c.alias,
+      className: x.className && !/unknown class/i.test(x.className) ? x.className : c.alias ?? x.className,
       label: x.timeLabel.replace(/:\d{2}([ap]m)$/, "$1"),
       at: x.at,
       seq: i,
@@ -231,7 +238,22 @@ export async function savePracticeDay(userId: string, date: string) {
 }
 
 export async function listLogbook(userId: string) {
-  return db.select().from(logbookEvents).where(eq(logbookEvents.userId, userId)).orderBy(desc(logbookEvents.date), desc(logbookEvents.savedAt));
+  const events = await db
+    .select()
+    .from(logbookEvents)
+    .where(eq(logbookEvents.userId, userId))
+    .orderBy(desc(logbookEvents.date), desc(logbookEvents.savedAt));
+  if (!events.length) return events;
+  // Summaries from the saved runs (per car), so older entries get the same breakdown
+  const runs = await db
+    .select()
+    .from(logbookRuns)
+    .where(inArray(logbookRuns.logbookEventId, events.map((e) => e.id)))
+    .orderBy(asc(logbookRuns.seq));
+  return events.map((e) => {
+    const rs = runs.filter((r) => r.logbookEventId === e.id);
+    return rs.length ? { ...e, summary: summarize(rs) } : e;
+  });
 }
 
 export async function getLogbookEntry(userId: string, id: string) {
