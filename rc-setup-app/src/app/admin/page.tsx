@@ -49,6 +49,10 @@ export default async function AdminPage() {
             {tx?.n ? `${tx.n} · ${tx.aliases}` : "Add your transponder numbers"}
           </div>
         </Link>
+        <Link href="/admin/catalog" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
+          <div className="text-sm font-medium text-ink-primary">Car catalog</div>
+          <div className="truncate text-xs text-ink-secondary">Scales, car types, manufacturers, models and years</div>
+        </Link>
         {me.role === "admin" && (
           <Link href="/admin/racers" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
             <div className="text-sm font-medium text-ink-primary">Racers & invites</div>

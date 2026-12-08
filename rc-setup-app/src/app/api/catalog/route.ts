@@ -21,33 +21,38 @@ export async function GET(req: NextRequest) {
   const scale = p.get("scale") ?? "";
   const model = p.get("model") ?? "";
 
+  // A name can appear twice (system + a racer's own copy): show it once
+  const uniq = <T extends { id: unknown }>(r: T[]) => r.filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
+
   try {
     switch (p.get("step")) {
       case "types":
         return NextResponse.json(
-          await rows(sql`SELECT name AS id, name FROM car_types t
+          uniq(
+            await rows<{ id: string; name: string }>(sql`SELECT name AS id, name FROM car_types t
                            WHERE ${vis("t")} OR EXISTS (SELECT 1 FROM car_models cm WHERE cm.car_class = t.name AND ${vis("cm")})
-                           ORDER BY sort_order, name`)
+                           ORDER BY (owner_id IS NOT NULL), sort_order, name`)
+          )
         );
       case "manufacturers":
         return NextResponse.json(
-          await rows(sql`
+          uniq(await rows<{ id: string; name: string }>(sql`
             SELECT m.name AS id, m.name,
                    (SELECT count(DISTINCT cm.model_name)::int FROM car_models cm
                      WHERE cm.manufacturer = m.name AND cm.car_class = ${type} AND ${vis("cm")}) AS count
               FROM manufacturers m
              WHERE ${vis("m")} OR EXISTS (SELECT 1 FROM car_models cm WHERE cm.manufacturer = m.name AND ${vis("cm")})
-             ORDER BY count DESC, m.name`)
+             ORDER BY count DESC, m.sort_order, m.name`))
         );
       case "scales":
         return NextResponse.json(
-          await rows(sql`
+          uniq(await rows<{ id: string; name: string }>(sql`
             SELECT s.label AS id, s.label AS name,
                    (SELECT count(DISTINCT cm.model_name)::int FROM car_models cm
                      WHERE cm.scale = s.label AND cm.car_class = ${type} AND cm.manufacturer = ${manufacturer} AND ${vis("cm")}) AS count
               FROM scales s
              WHERE ${vis("s")} OR EXISTS (SELECT 1 FROM car_models cm WHERE cm.scale = s.label AND ${vis("cm")})
-             ORDER BY count DESC, s.sort_order, s.label`)
+             ORDER BY count DESC, s.sort_order, s.label`))
         );
       case "models":
         return NextResponse.json(
@@ -89,13 +94,19 @@ export async function POST(req: NextRequest) {
   try {
     switch (b.step) {
       case "types":
-        await rows(sql`INSERT INTO car_types (name, owner_id) VALUES (${name}, ${owner}) ON CONFLICT (name) DO NOTHING`);
+        await rows(sql`INSERT INTO car_types (name, owner_id)
+                       SELECT ${name}, ${owner}
+                        WHERE NOT EXISTS (SELECT 1 FROM car_types WHERE lower(name) = lower(${name}) AND (owner_id IS NULL OR owner_id = ${me.id}))`);
         return NextResponse.json({ id: name, name });
       case "manufacturers":
-        await rows(sql`INSERT INTO manufacturers (name, owner_id) VALUES (${name}, ${owner}) ON CONFLICT (name) DO NOTHING`);
+        await rows(sql`INSERT INTO manufacturers (name, owner_id)
+                       SELECT ${name}, ${owner}
+                        WHERE NOT EXISTS (SELECT 1 FROM manufacturers WHERE lower(name) = lower(${name}) AND (owner_id IS NULL OR owner_id = ${me.id}))`);
         return NextResponse.json({ id: name, name });
       case "scales":
-        await rows(sql`INSERT INTO scales (label, owner_id) VALUES (${name}, ${owner}) ON CONFLICT (label) DO NOTHING`);
+        await rows(sql`INSERT INTO scales (label, owner_id)
+                       SELECT ${name}, ${owner}
+                        WHERE NOT EXISTS (SELECT 1 FROM scales WHERE lower(label) = lower(${name}) AND (owner_id IS NULL OR owner_id = ${me.id}))`);
         return NextResponse.json({ id: name, name });
       case "models":
         return NextResponse.json({ id: name, name });
