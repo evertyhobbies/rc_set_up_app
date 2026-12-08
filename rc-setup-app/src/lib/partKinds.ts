@@ -1,5 +1,5 @@
 /** My Parts categories and the extra fields each one keeps (stored in parts.details). */
-export type PartField = { key: string; label: string; placeholder: string; options?: string[]; width?: "sm" | "md"; suffix?: string };
+export type PartField = { key: string; label: string; placeholder: string; options?: string[]; width?: "sm" | "md"; suffix?: string; multiline?: boolean };
 
 export type PartKind = {
   key: string;
@@ -72,6 +72,12 @@ export const PART_KINDS: PartKind[] = [
     fields: [
       { key: "variant", label: "Variant", placeholder: "Color / variant", width: "md" },
       { key: "surface", label: "Surface", placeholder: "Surface", options: ["Carpet", "Asphalt", "Both"], width: "sm" },
+      {
+        key: "usage",
+        label: "Details & when to use",
+        placeholder: "How you apply it (amount, how long it sits, wipe off) and when to use it (track, grip, temperature)",
+        multiline: true,
+      },
     ],
   },
   {
