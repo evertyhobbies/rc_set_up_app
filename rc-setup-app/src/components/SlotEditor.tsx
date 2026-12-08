@@ -30,7 +30,8 @@ export function SlotEditor({
     setSaved(false);
   };
   const edit = (i: number, patch: Partial<Slot>) => update(slots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
-  const sorted = [...boxes].sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = [...boxes].sort((a, b) => (a.label ?? a.name).localeCompare(b.label ?? b.name, undefined, { numeric: true }));
+  const labelOf = (name: string) => boxes.find((b) => b.name === name)?.label ?? "";
 
   return (
     <div className="space-y-4">
@@ -62,9 +63,16 @@ export function SlotEditor({
             <div className="space-y-1.5">
               {rowsInZone.map(({ s, i }) => (
                 <div key={i} className="grid grid-cols-[1fr_1fr_70px_auto_auto] items-center gap-1.5">
-                  <select className={`${input} py-1.5 text-xs`} value={s.pdfField} onChange={(e) => edit(i, { pdfField: e.target.value })} aria-label="Sheet box">
+                  <select
+                    className={`${input} py-1.5 text-xs`}
+                    value={s.pdfField}
+                    onChange={(e) =>
+                      edit(i, { pdfField: e.target.value, ...(!s.label || s.label === labelOf(s.pdfField) ? { label: labelOf(e.target.value) } : {}) })
+                    }
+                    aria-label="Sheet box"
+                  >
                     {sorted.map((b) => (
-                      <option key={b.name} value={b.name}>{b.name}{b.label ? ` · ${b.label}` : ""}</option>
+                      <option key={b.name} value={b.name}>{b.label ? `${b.label} (${b.name})` : b.name}</option>
                     ))}
                   </select>
                   <input className={`${input} py-1.5 text-xs`} value={s.label} onChange={(e) => edit(i, { label: e.target.value })} placeholder="Label" aria-label="Label" />
@@ -76,7 +84,7 @@ export function SlotEditor({
                 </div>
               ))}
               <button
-                onClick={() => update([...slots, { zone, pdfField: sorted[0]?.name ?? "", label: "", unit: null }])}
+                onClick={() => update([...slots, { zone, pdfField: sorted[0]?.name ?? "", label: sorted[0]?.label ?? "", unit: null }])}
                 className="text-xs font-medium text-accent"
               >
                 + Add to {ZONE_LABEL[zone].toLowerCase()}
