@@ -129,20 +129,23 @@ export function PrepPanel({
             {data.parts.tires.length === 0 && <NoParts what="tires" tab="tires" />}
           </Section>
 
-          <Section title="Tire sauce" hint="Tap the lanes you sauced">
-            <div className="grid grid-cols-2 gap-3">
+          <Section title="Tire sauce" hint="Same sauce front and rear · tap the lanes you sauced">
+            <div className="max-w-md space-y-2">
+              {partSelect("Sauce", prep.sauce, data.parts.sauce, (sauce) => setPrep((p) => ({ ...p, sauce })))}
+              {(() => {
+                const usage = data.parts.sauce.find((o) => o.id === prep.sauce?.id)?.usage;
+                return usage ? (
+                  <details className="rounded border-l-2 border-accent/40 bg-surface-2/50 px-2 py-1 text-xs text-ink-secondary">
+                    <summary className="cursor-pointer text-[11px] text-accent">Details &amp; when to use</summary>
+                    <p className="mt-1 whitespace-pre-line">{usage}</p>
+                  </details>
+                ) : null;
+              })()}
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
               {(["front", "rear"] as const).map((k) => (
-                <div key={k} className="space-y-2">
-                  {partSelect(k === "front" ? "Front sauce" : "Rear sauce", prep[k].sauce, data.parts.sauce, (sauce) => setAxle(k, { sauce }))}
-                  {(() => {
-                    const usage = data.parts.sauce.find((o) => o.id === prep[k].sauce?.id)?.usage;
-                    return usage ? (
-                      <details className="rounded border-l-2 border-accent/40 bg-surface-2/50 px-2 py-1 text-xs text-ink-secondary">
-                        <summary className="cursor-pointer text-[11px] text-accent">Details &amp; when to use</summary>
-                        <p className="mt-1 whitespace-pre-line">{usage}</p>
-                      </details>
-                    ) : null;
-                  })()}
+                <div key={k} className="text-center">
+                  <div className="mb-1 text-xs text-ink-secondary">{k === "front" ? "Front" : "Rear"}</div>
                   <div className="flex justify-center">
                     <SauceLanes label={k === "front" ? "Front" : "Rear"} value={prep[k].lanes} onChange={(lanes) => setAxle(k, { lanes })} />
                   </div>
