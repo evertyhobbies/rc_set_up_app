@@ -449,3 +449,19 @@ export const practicePreps = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.sessionId], name: "practice_preps_pk" })],
 );
+
+// How a practice run felt (rating, notes, handling balance): see lib/feedback.ts
+export const practiceFeedback = pgTable(
+  "practice_feedback",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => practiceSessions.id, { onDelete: "cascade" }),
+    data: jsonb("data").notNull().default({}),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.sessionId], name: "practice_feedback_pk" })],
+);
