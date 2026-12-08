@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { addPart, deletePart, setPartQty, setPartRetired, updatePart, type PartInput } from "@/app/admin/parts/actions";
 import type { PartKind } from "@/lib/partKinds";
+import { PART_CATALOG } from "@/lib/partCatalog";
 import { input } from "../PageHeader";
 
 export type Part = {
@@ -113,6 +114,8 @@ function PartForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const listId = `brands-${kind.key}`;
+  const catalog = resetOnSave ? PART_CATALOG[kind.key] ?? [] : [];
+  const catalogBrands = [...new Set(catalog.map((c) => c.brand))];
   const set = (patch: Partial<PartInput>) => setV((x) => ({ ...x, ...patch }));
   const setDetail = (k: string, val: string) => setV((x) => ({ ...x, details: { ...x.details, [k]: val } }));
 
@@ -129,6 +132,32 @@ function PartForm({
         });
       }}
     >
+      {catalog.length > 0 && (
+        <select
+          aria-label="Fill from catalog"
+          className={`${fieldAuto} sm:max-w-md`}
+          value=""
+          onChange={(e) => {
+            const c = catalog[Number(e.target.value)];
+            if (!c) return;
+            setV((x) => ({ ...x, brand: c.brand, name: c.name, details: { ...c.details }, notes: c.notes ?? x.notes }));
+          }}
+        >
+          <option value="">Fill from catalog…</option>
+          {catalogBrands.map((b) => (
+            <optgroup key={b} label={b}>
+              {catalog.map((c, i) =>
+                c.brand === b ? (
+                  <option key={i} value={i}>
+                    {c.name}
+                    {c.details.partNo ? ` · ${c.details.partNo}` : ""}
+                  </option>
+                ) : null,
+              )}
+            </optgroup>
+          ))}
+        </select>
+      )}
       <div className="flex flex-wrap gap-2">
         <div className="w-full sm:w-44">
           <input className={field} list={listId} value={v.brand} onChange={(e) => set({ brand: e.target.value })} placeholder="Brand" aria-label="Brand" />

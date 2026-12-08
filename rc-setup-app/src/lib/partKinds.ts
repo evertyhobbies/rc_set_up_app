@@ -55,12 +55,14 @@ export const PART_KINDS: PartKind[] = [
     label: "Tires",
     one: "tire",
     namePlaceholder: "Compound / model, e.g. D32",
-    brands: ["Sweep", "JConcepts", "Pro-Line", "Solaris", "Ride", "Schumacher", "Gravity", "Contact", "Matrix", "Xpress", "Volante", "AKA"],
+    brands: ["Sweep", "JConcepts", "Pro-Line", "Losi", "Solaris", "Ride", "Schumacher", "Gravity RC", "Contact", "Matrix", "Xpress", "Volante", "AKA"],
     fields: [
       { key: "position", label: "Position", placeholder: "Position", options: ["Front & rear", "Front", "Rear"], width: "md" },
+      { key: "compound", label: "Compound", placeholder: "Compound, e.g. soft", width: "sm" },
       { key: "insert", label: "Insert", placeholder: "Insert, e.g. medium", width: "md" },
       { key: "size", label: "Size", placeholder: "Size, e.g. 24mm", width: "sm" },
       { key: "wheel", label: "Wheel", placeholder: "Wheel / rim", width: "md" },
+      { key: "partNo", label: "Part #", placeholder: "Part #", width: "sm" },
     ],
   },
   {
