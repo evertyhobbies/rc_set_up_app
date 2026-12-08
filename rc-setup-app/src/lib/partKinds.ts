@@ -1,5 +1,5 @@
 /** My Parts categories and the extra fields each one keeps (stored in parts.details). */
-export type PartField = { key: string; label: string; placeholder: string; options?: string[]; width?: "sm" | "md" };
+export type PartField = { key: string; label: string; placeholder: string; options?: string[]; width?: "sm" | "md"; suffix?: string };
 
 export type PartKind = {
   key: string;
@@ -33,6 +33,21 @@ export const PART_KINDS: PartKind[] = [
     fields: [
       { key: "firmware", label: "Firmware", placeholder: "Firmware / version", width: "md" },
       { key: "profile", label: "Profile", placeholder: "Profile, e.g. Blinky / Stock", width: "md" },
+    ],
+  },
+  {
+    key: "batteries",
+    label: "Batteries",
+    one: "battery",
+    namePlaceholder: "Name, e.g. 6000mAh 2S Shorty",
+    brands: ["Reedy", "Trinity", "SMC", "Gens Ace", "Team Orion", "ProTek", "Fantom", "LRP", "Muchmore", "Yeah Racing", "Venom"],
+    fields: [
+      { key: "capacity", label: "Capacity", placeholder: "mAh, e.g. 6000", width: "sm", suffix: "mAh" },
+      { key: "cells", label: "Cells", placeholder: "Cells", options: ["1S", "2S", "3S", "4S"], width: "sm" },
+      { key: "chem", label: "Type", placeholder: "Type", options: ["LiPo", "LiHV", "LiFe", "NiMH"], width: "sm" },
+      { key: "case", label: "Case", placeholder: "Case", options: ["Shorty", "Stick", "Saddle", "Square"], width: "sm" },
+      { key: "crating", label: "C rating", placeholder: "C rating", width: "sm", suffix: "C" },
+      { key: "ir", label: "Internal resistance", placeholder: "IR, e.g. 1.8mΩ", width: "sm" },
     ],
   },
   {

@@ -34,7 +34,7 @@ export default async function MyPartsPage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="mx-auto min-h-screen max-w-4xl px-5 py-8">
-      <PageHeader title="My Parts" eyebrow="App setup" back="/admin" sub="The motors, speed controllers, tires, tire sauce and bodies you own. Private to you." />
+      <PageHeader title="My Parts" eyebrow="App setup" back="/admin" sub="The motors, speed controllers, batteries, tires, tire sauce and bodies you own. Private to you." />
       <nav className="mb-5 flex gap-1 overflow-x-auto rounded-lg border border-line bg-surface-1 p-1" aria-label="Part types">
         {PART_KINDS.map((k) => (
           <Link
