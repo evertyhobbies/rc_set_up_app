@@ -123,36 +123,26 @@ export function CustomSheet({
       <div className={className}>{children}</div>
     );
 
+  // Each side column shows the settings for that side: both-sides ones plus left-only (or right-only) ones
   const side = (left: boolean) => {
-    const top = area("front_wheels").fields,
-      bottom = area("rear_wheels").fields;
     const align = left ? "start" : "end";
+    const rows: [Area, number, Wheel][] = [
+      ["front_wheels", fa, left ? "FL" : "FR"],
+      ["middle", (fa + ra) / 2, left ? "L" : "R"],
+      ["rear_wheels", ra, left ? "RL" : "RR"],
+    ];
     return (
       <div className="relative">
-        {(top.length > 0 || mode === "build") && (
-          <div
-            className="absolute inset-x-0 -translate-y-1/2"
-            style={{ top: `${fa}%` }}
-          >
-            {zone(
-              "front_wheels",
-              "flex flex-col gap-1.5",
-              <>{top.map((f) => cell(f, left ? "FL" : "FR", align))}</>,
-            )}
-          </div>
-        )}
-        {(bottom.length > 0 || mode === "build") && (
-          <div
-            className="absolute inset-x-0 -translate-y-1/2"
-            style={{ top: `${ra}%` }}
-          >
-            {zone(
-              "rear_wheels",
-              "flex flex-col gap-1.5",
-              <>{bottom.map((f) => cell(f, left ? "RL" : "RR", align))}</>,
-            )}
-          </div>
-        )}
+        {rows.map(([k, top, wheel]) => {
+          const fields = area(k).fields.filter((f) => f.side === null || (f.side === "left") === left);
+          if (!fields.length && mode !== "build") return null;
+          return (
+            // Stacks start just above the axle line, so settings shared by both sides line up across
+            <div key={k} className="absolute inset-x-0 -translate-y-6" style={{ top: `${top}%` }}>
+              {zone(k, "flex flex-col gap-1.5", <>{fields.map((f) => cell(f, wheel, align))}</>)}
+            </div>
+          );
+        })}
       </div>
     );
   };
@@ -312,7 +302,9 @@ const blank = (): FieldInput => ({
   unit: "",
   type: "number",
   options: [],
+  side: null,
 });
+const SIDE_LABEL = { left: "Left only", right: "Right only" } as const;
 
 function AreaPanel({ area }: { area: CustomArea }) {
   const router = useRouter();
@@ -321,6 +313,7 @@ function AreaPanel({ area }: { area: CustomArea }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const info = AREA_INFO[area.key];
+  const sides = info.wheels.length > 0;
   const have = new Set(area.fields.map((f) => f.label.toLowerCase()));
   const ideas = SUGGESTIONS[area.key].filter(
     ([l]) => !have.has(l.toLowerCase()),
@@ -360,7 +353,9 @@ function AreaPanel({ area }: { area: CustomArea }) {
                   unit: f.unit ?? "",
                   type: f.type,
                   options: f.options,
+                  side: f.side,
                 }}
+                sides={sides}
                 submit="Save"
                 pending={pending}
                 onSubmit={(v) =>
@@ -385,6 +380,7 @@ function AreaPanel({ area }: { area: CustomArea }) {
                   )}
                 </div>
                 <div className="truncate text-[11px] text-ink-muted">
+                  {f.side && <span className="text-accent">{SIDE_LABEL[f.side]} · </span>}
                   {f.type === "select"
                     ? f.options.join(" / ")
                     : TYPE_LABEL[f.type]}
@@ -461,6 +457,7 @@ function AreaPanel({ area }: { area: CustomArea }) {
       <FieldForm
         key={area.key}
         initial={blank()}
+        sides={sides}
         submit="Add"
         pending={pending}
         resetOnSubmit
@@ -499,6 +496,7 @@ function AreaPanel({ area }: { area: CustomArea }) {
 
 function FieldForm({
   initial,
+  sides = false,
   submit,
   pending,
   onSubmit,
@@ -506,6 +504,7 @@ function FieldForm({
   resetOnSubmit,
 }: {
   initial: FieldInput;
+  sides?: boolean;
   submit: string;
   pending: boolean;
   onSubmit: (v: FieldInput) => void;
@@ -526,7 +525,7 @@ function FieldForm({
             .map((o) => o.trim())
             .filter(Boolean),
         });
-        if (resetOnSubmit) (setV(blank()), setOpts(""));
+        if (resetOnSubmit) (setV({ ...blank(), side: v.side }), setOpts(""));
       }}
     >
       <div className="flex gap-2">
@@ -563,6 +562,22 @@ function FieldForm({
           </option>
         ))}
       </select>
+      {sides && (
+        <div className="grid grid-cols-3 gap-1 rounded-md border border-line bg-surface-0 p-0.5 text-xs" role="radiogroup" aria-label="Side">
+          {([null, "left", "right"] as const).map((sd) => (
+            <button
+              key={sd ?? "both"}
+              type="button"
+              role="radio"
+              aria-checked={v.side === sd}
+              onClick={() => setV({ ...v, side: sd })}
+              className={`rounded px-2 py-1 ${v.side === sd ? "bg-surface-2 font-medium text-ink-primary" : "text-ink-muted hover:text-ink-secondary"}`}
+            >
+              {sd === null ? "Both sides" : SIDE_LABEL[sd]}
+            </button>
+          ))}
+        </div>
+      )}
       {v.type === "select" && (
         <input
           className={input}

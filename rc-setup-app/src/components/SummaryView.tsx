@@ -10,7 +10,7 @@ export type SummaryItem = {
   label: string;
   unit: string | null;
   // Every widget of the box (radio groups have several); used to resolve the shown value
-  widgets: { fieldId: string | null; corner: "FL" | "FR" | "RL" | "RR" | null; axle: string | null; kind: string; exportValue: string | null; choiceLabel: string | null }[];
+  widgets: { fieldId: string | null; corner: "FL" | "FR" | "RL" | "RR" | "L" | "R" | null; axle: string | null; kind: string; exportValue: string | null; choiceLabel: string | null }[];
 };
 
 function valueOf(item: SummaryItem, values: SheetValues) {

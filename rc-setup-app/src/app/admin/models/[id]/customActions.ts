@@ -10,7 +10,7 @@ import { AREA_INFO, AREAS, type Area, type FieldType } from "@/lib/customAreas";
 import { isUuid } from "@/lib/rows";
 
 type Res = { ok?: boolean; error?: string };
-export type FieldInput = { label: string; unit: string; type: FieldType; options: string[] };
+export type FieldInput = { label: string; unit: string; type: FieldType; options: string[]; side?: "left" | "right" | null };
 
 const clean = (s: unknown, n = 40) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
@@ -63,13 +63,14 @@ async function fieldFor(fieldId: string) {
   return s ? { field: f, section: s } : null;
 }
 
-function normalize(input: FieldInput) {
+function normalize(input: FieldInput, area: Area) {
   const label = clean(input.label);
   if (!label) return { error: "Give the setting a name" } as const;
   const type: FieldType = input.type === "select" || input.type === "text" ? input.type : "number";
   const options = type === "select" ? [...new Set((input.options ?? []).map((o) => clean(o, 30)).filter(Boolean))].slice(0, 30) : [];
   if (type === "select" && options.length < 2) return { error: "A list needs at least two choices" } as const;
-  return { label, unit: clean(input.unit, 10) || null, type, options: options.length ? options : null } as const;
+  const side = AREA_INFO[area].wheels.length && (input.side === "left" || input.side === "right") ? input.side : null;
+  return { label, unit: clean(input.unit, 10) || null, type, options: options.length ? options : null, side } as const;
 }
 
 const keyOf = (label: string) => `${label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}_${Math.random().toString(36).slice(2, 6)}`;
@@ -81,7 +82,7 @@ const refresh = (modelId: string) => {
 export async function addCustomField(sectionId: string, input: FieldInput): Promise<Res> {
   const s = await sectionFor(sectionId);
   if (!s) return { error: "Not allowed" };
-  const n = normalize(input);
+  const n = normalize(input, s.key as Area);
   if ("error" in n) return { error: n.error };
   const [{ top }] = await db.select({ top: max(templateFields.sortOrder) }).from(templateFields).where(eq(templateFields.sectionId, s.id));
   await db.insert(templateFields).values({
@@ -91,6 +92,7 @@ export async function addCustomField(sectionId: string, input: FieldInput): Prom
     unit: n.unit,
     type: n.type,
     options: n.options,
+    side: n.side,
     scope: AREA_INFO[s.key as Area].scope,
     tier: "main",
     sortOrder: (top ?? -1) + 1,
@@ -102,9 +104,12 @@ export async function addCustomField(sectionId: string, input: FieldInput): Prom
 export async function updateCustomField(fieldId: string, input: FieldInput): Promise<Res> {
   const hit = await fieldFor(fieldId);
   if (!hit) return { error: "Not allowed" };
-  const n = normalize(input);
+  const n = normalize(input, hit.section.key as Area);
   if ("error" in n) return { error: n.error };
-  await db.update(templateFields).set({ label: n.label, unit: n.unit, type: n.type, options: n.options }).where(eq(templateFields.id, fieldId));
+  await db
+    .update(templateFields)
+    .set({ label: n.label, unit: n.unit, type: n.type, options: n.options, side: n.side })
+    .where(eq(templateFields.id, fieldId));
   refresh(hit.section.modelId);
   return { ok: true };
 }

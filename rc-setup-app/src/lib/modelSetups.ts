@@ -98,7 +98,7 @@ export async function writeSheetValues(templateId: string, setupId: string, valu
   const widgets = await db.select().from(sheetWidgets).where(eq(sheetWidgets.templateId, templateId));
   const byName = new Map<string, (typeof widgets)[number]>();
   for (const w of widgets) if (w.fieldId && !byName.has(w.pdfField)) byName.set(w.pdfField, w);
-  const rows = new Map<string, { setupId: string; fieldId: string; corner: "FL" | "FR" | "RL" | "RR" | null; value: string }>();
+  const rows = new Map<string, { setupId: string; fieldId: string; corner: "FL" | "FR" | "RL" | "RR" | "L" | "R" | null; value: string }>();
   for (const [name, raw] of Object.entries(values)) {
     const w = byName.get(name);
     const value = String(raw ?? "").slice(0, 2000);

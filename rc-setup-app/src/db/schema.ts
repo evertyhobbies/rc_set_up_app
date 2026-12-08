@@ -31,7 +31,8 @@ export const fieldScopeEnum = pgEnum("field_scope", [
 
 export const fieldTierEnum = pgEnum("field_tier", ["main", "detail"]);
 
-export const cornerEnum = pgEnum("corner", ["FL", "FR", "RL", "RR"]);
+// FL/FR/RL/RR are wheels; L/R are the left and right sides between them (custom sheets' Middle area)
+export const cornerEnum = pgEnum("corner", ["FL", "FR", "RL", "RR", "L", "R"]);
 
 export const setupKindEnum = pgEnum("setup_kind", ["base", "race"]);
 
@@ -130,6 +131,7 @@ export const templateFields = pgTable("template_fields", {
   scope: fieldScopeEnum("scope").notNull().default("car"),
   tier: fieldTierEnum("tier").notNull().default("main"),
   options: jsonb("options"), // for type = "select", e.g. diff type choices
+  side: text("side"), // custom sheets, wheel/middle areas: "left" | "right" (null = both sides)
   formula: text("formula"), // for type = "computed"
   sortOrder: integer("sort_order").notNull().default(0),
 });

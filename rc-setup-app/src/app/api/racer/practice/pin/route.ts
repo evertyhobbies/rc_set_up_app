@@ -6,7 +6,7 @@ import { currentUserId } from "@/lib/currentUser";
 import { createVersion, ensureMaster, saveVersion } from "@/lib/modelSetups";
 import { setupValues } from "@/db/schema";
 import { loadCustomAreas } from "@/lib/customSheet";
-import { AREA_INFO } from "@/lib/customAreas";
+import { wheelsOf } from "@/lib/customAreas";
 import { templateForModel } from "@/lib/templates";
 import { readRun, ensureSessionRow, setupRefs } from "@/lib/practicePins";
 import { getRacerSettings, myTransponder } from "@/lib/racer";
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, setupId });
 }
 
-type Corner = "FL" | "FR" | "RL" | "RR";
+type Corner = "FL" | "FR" | "RL" | "RR" | "L" | "R";
 
 /** Validate "fieldId|corner" → value against the car's custom sheet (each field only on its own wheels). */
 async function sheetRows(carModelId: string, values: Record<string, unknown>) {
@@ -78,7 +78,10 @@ async function sheetRows(carModelId: string, values: Record<string, unknown>) {
   if (!template.custom) return { error: "This car's setup sheet is a PDF; edit the master instead" } as const;
   const allowed = new Map<string, (Corner | "")[]>();
   for (const a of await loadCustomAreas(template.id))
-    for (const f of a.fields) allowed.set(f.id, AREA_INFO[a.key].wheels.length ? AREA_INFO[a.key].wheels : [""]);
+    for (const f of a.fields) {
+      const ws = wheelsOf(a.key, f.side);
+      allowed.set(f.id, ws.length ? ws : [""]);
+    }
   const list: { fieldId: string; corner: Corner | null; value: string }[] = [];
   for (const [k, raw] of Object.entries(values).slice(0, 500)) {
     const [fieldId, corner = ""] = k.split("|");
