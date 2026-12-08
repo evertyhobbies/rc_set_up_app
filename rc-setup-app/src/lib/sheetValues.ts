@@ -2,7 +2,7 @@
 export type SheetValues = Record<string, string>;
 export const valueKey = (fieldId: string, corner: string | null) => `${fieldId}|${corner ?? ""}`;
 
-type Corner = "FL" | "FR" | "RL" | "RR";
+type Corner = "FL" | "FR" | "RL" | "RR" | "L" | "R";
 type Target = { fieldId: string | null; corner: Corner | null; axle?: string | null };
 
 /** Corners a box writes to: an axle-wide box fills both wheels on that axle. */

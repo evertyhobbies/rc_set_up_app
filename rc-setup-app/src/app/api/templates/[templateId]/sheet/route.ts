@@ -121,7 +121,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tem
     for (const w of widgets) groups.set(w.field_name, [...(groups.get(w.field_name) ?? []), w]);
 
     let order = existingFields.filter((f) => f.sectionId === section.id).length;
-    const fieldFor = new Map<string, { fieldId: string; corner: "FL" | "FR" | "RL" | "RR" | null; axle?: string | null }>();
+    const fieldFor = new Map<string, { fieldId: string; corner: "FL" | "FR" | "RL" | "RR" | "L" | "R" | null; axle?: string | null }>();
 
     for (const [pdfField, ws] of groups) {
       const linked = links.get(pdfField);

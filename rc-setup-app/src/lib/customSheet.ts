@@ -32,6 +32,7 @@ export async function loadCustomAreas(templateId: string): Promise<CustomArea[]>
           unit: f.unit,
           type: (f.type === "select" || f.type === "text" ? f.type : "number") as FieldType,
           options: Array.isArray(f.options) ? (f.options as string[]) : [],
+          side: f.side === "left" || f.side === "right" ? f.side : null,
         })),
     };
   });

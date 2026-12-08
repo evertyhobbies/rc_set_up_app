@@ -9,7 +9,7 @@ import { ownedCar, ownedSetup } from "@/lib/currentUser";
 export async function saveValue(
   setupId: string,
   fieldId: string,
-  corner: "FL" | "FR" | "RL" | "RR" | null,
+  corner: "FL" | "FR" | "RL" | "RR" | "L" | "R" | null,
   value: string,
   path: string
 ) {
