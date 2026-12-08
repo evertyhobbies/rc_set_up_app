@@ -416,3 +416,18 @@ export const parts = pgTable("parts", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// A model's own top-down drawing for the Summary view (background already removed in the browser)
+export const modelDrawings = pgTable("model_drawings", {
+  carModelId: uuid("car_model_id")
+    .primaryKey()
+    .references(() => carModels.id, { onDelete: "cascade" }),
+  image: text("image").notNull(), // base64
+  contentType: text("content_type").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  style: text("style").notNull().default("line"), // line (themed outline) | original (colours kept)
+  frontAxle: real("front_axle").notNull().default(0.23), // 0–1 down the image
+  rearAxle: real("rear_axle").notNull().default(0.8),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});

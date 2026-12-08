@@ -12,6 +12,7 @@ import { valueKey, type SheetValues } from "@/lib/sheetValues";
 import { PageHeader } from "@/components/PageHeader";
 import { SheetView, type SheetWidget } from "@/components/SheetView";
 import { SummaryView } from "@/components/SummaryView";
+import { getDrawing } from "@/lib/drawing";
 import { AllFields } from "@/components/AllFields";
 import { VersionActions } from "@/components/VersionActions";
 
@@ -81,7 +82,7 @@ export default async function ModelSetupPage({
           No setup sheet yet. <Link href={`/admin/models/${id}`} className="text-accent">Upload it in Admin</Link>.
         </p>
       ) : view === "summary" ? (
-        <SummaryView items={await summaryItems(template.id)} values={initial} adminHref={`/admin/models/${id}`} />
+        <SummaryView items={await summaryItems(template.id)} values={initial} adminHref={`/admin/models/${id}`} drawing={await getDrawing(id)} />
       ) : view === "sheet" ? (
         <SheetSection templateId={template.id} setupId={setupId} path={path} initial={initial} readOnly={readOnly} />
       ) : (

@@ -13,6 +13,8 @@ import { SlotEditor } from "@/components/SlotEditor";
 import { FileManager } from "@/components/FileManager";
 import { canEditModel } from "@/lib/currentUser";
 import { DownloadsLinkEditor } from "@/components/DownloadsLink";
+import { DrawingEditor } from "@/components/DrawingEditor";
+import { getDrawing } from "@/lib/drawing";
 
 export const dynamic = "force-dynamic";
 
@@ -34,12 +36,13 @@ export default async function AdminModelPage({
   const master = await ensureMaster(model.id);
   const path = `/admin/models/${id}`;
 
-  const [boxes, slots, files] = await Promise.all([
+  const [boxes, slots, files, drawing] = await Promise.all([
     rows<{ pdf_field: string; label: string | null; kind: string }>(sql`
       SELECT DISTINCT ON (pdf_field) pdf_field, label, kind FROM sheet_widgets
        WHERE template_id = ${template.id} ORDER BY pdf_field, page_index, y, x`),
     db.select().from(summarySlots).where(eq(summarySlots.templateId, template.id)).orderBy(summarySlots.sortOrder),
     db.select().from(modelFiles).where(eq(modelFiles.carModelId, model.id)).orderBy(desc(modelFiles.createdAt)),
+    getDrawing(model.id),
   ]);
   const hasSheet = !!template.sheetName && boxes.length > 0;
   const current: Slot[] = slots.map((s) => ({ zone: s.zone as Zone, pdfField: s.pdfField, label: s.label, unit: s.unit }));
@@ -89,6 +92,10 @@ export default async function AdminModelPage({
         <p className="mb-3 mt-1 text-sm text-ink-secondary">
           Choose which sheet boxes show on the Summary drawing, and where. Values are read-only there and always match the sheet.
         </p>
+        <div className="mb-4 rounded-md border border-line bg-surface-0/40 p-3">
+          <div className="mb-2 text-xs font-medium text-ink-secondary">Drawing</div>
+          <DrawingEditor carModelId={model.id} drawing={drawing} />
+        </div>
         {hasSheet ? (
           <SlotEditor
             templateId={template.id}

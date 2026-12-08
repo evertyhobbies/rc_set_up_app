@@ -11,6 +11,8 @@ import { SaveVersionForm } from "@/components/SaveVersionForm";
 import { ImportFilledSheet } from "@/components/ImportFilledSheet";
 import { canEditModel, canSeeModel } from "@/lib/currentUser";
 import { FileManager } from "@/components/FileManager";
+import { DrawingEditor } from "@/components/DrawingEditor";
+import { getDrawing } from "@/lib/drawing";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +26,11 @@ export default async function ModelPage({ params }: { params: Promise<{ id: stri
   const canEdit = await canEditModel(model.id);
   const template = await templateForModel(model.id);
   const master = await ensureMaster(model.id);
-  const [versions, files, defaults] = await Promise.all([
+  const [versions, files, defaults, drawing] = await Promise.all([
     listVersions(model.id),
     db.select().from(modelFiles).where(eq(modelFiles.carModelId, model.id)).orderBy(desc(modelFiles.createdAt)),
     eventDefaults(template.id, master.id),
+    getDrawing(model.id),
   ]);
   const base = `/models/${model.id}/setups`;
 
@@ -73,6 +76,13 @@ export default async function ModelPage({ params }: { params: Promise<{ id: stri
               />
             </div>
           </section>
+
+          {canEdit && (
+            <section className="mb-5 rounded-md border border-line bg-surface-1 p-4">
+              <h2 className="mb-3 font-mono text-[11px] uppercase tracking-wider text-ink-muted">Summary drawing</h2>
+              <DrawingEditor carModelId={model.id} drawing={drawing} />
+            </section>
+          )}
 
           <section className="mb-8">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
