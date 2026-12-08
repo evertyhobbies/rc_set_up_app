@@ -6,10 +6,10 @@
    Settings → Display switches to light and sets the accent on <html>. */
 :root {
   color-scheme: dark;
-  --surface-0: 11 13 10;
-  --surface-1: 20 23 15;
-  --surface-2: 28 32 22;
-  --line: 38 43 32;
+  --surface-0: 10 12 9;
+  --surface-1: 25 29 20;
+  --surface-2: 37 42 30;
+  --line: 60 67 50;
   --accent: 88 214 196;
   --on-accent: 11 13 10;
   --warn: 232 163 61;
@@ -17,8 +17,8 @@
   --field: 237 239 230;
   --field-ink: 11 13 10;
   --ink-primary: 237 239 230;
-  --ink-secondary: 139 144 128;
-  --ink-muted: 91 95 83;
+  --ink-secondary: 186 191 174;
+  --ink-muted: 138 144 126;
 }
 :root[data-theme="light"] {
   color-scheme: light;
