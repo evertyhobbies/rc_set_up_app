@@ -9,6 +9,7 @@ import { DisplaySettings } from "@/components/settings/DisplaySettings";
 
 import { currentPrefs, currentUser } from "@/lib/currentUser";
 import { getRacerSettings, listBrands, listTransponders, modelChoices } from "@/lib/racer";
+import { carHistory } from "@/lib/transponderCars";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function SettingsPage() {
     modelChoices(),
     listBrands(),
   ]);
+  const history = await carHistory(me.id);
   const brandName = new Map(brands.map((b) => [b.id, b.name]));
   const loginOn = !!process.env.AUTH_GOOGLE_ID || !!process.env.VERCEL;
   const admin = me.role === "admin";
@@ -74,6 +76,7 @@ export default async function SettingsPage() {
               classLabel: t.classLabel,
               carModelId: t.carModelId,
               brand: t.brandId ? (brandName.get(t.brandId) ?? null) : null,
+              history: history.get(t.number) ?? [],
             }))}
             models={models}
             defaultBrandId={brands.find((b) => b.name === "MYLAPS")?.id ?? null}

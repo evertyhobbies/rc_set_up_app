@@ -5,6 +5,7 @@ import { practiceFeedback, practicePreps } from "@/db/schema";
 import { currentUserId } from "@/lib/currentUser";
 import { raceSetups, setupRefs, versionsByModel } from "@/lib/practicePins";
 import { getRacerSettings, listTransponders } from "@/lib/racer";
+import { carsOnDate } from "@/lib/transponderCars";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +24,11 @@ export async function POST(req: NextRequest) {
     .filter((r) => typeof r.id === "string" && /^r[0-9A-Za-z-]{3,79}$/.test(r.id) && mine.has(String(r.tx)) && Number.isInteger(r.seq))
     .map((r) => ({ id: r.id as string, tx: String(r.tx), seq: r.seq as number }));
   const ids = races.map((r) => r.id);
+  // The car each chip is in for this event
+  const carOf = await carsOnDate(userId, s.eventDate);
 
   const [eff, preps, fb, versions] = await Promise.all([
-    raceSetups(userId, s.trackSlug, races, s.eventDate),
+    raceSetups(userId, s.trackSlug, races, s.eventDate, carOf),
     ids.length
       ? db.select({ id: practicePreps.sessionId }).from(practicePreps).where(and(eq(practicePreps.userId, userId), inArray(practicePreps.sessionId, ids)))
       : [],
@@ -35,7 +38,7 @@ export async function POST(req: NextRequest) {
           .from(practiceFeedback)
           .where(and(eq(practiceFeedback.userId, userId), inArray(practiceFeedback.sessionId, ids)))
       : [],
-    versionsByModel(userId, [...new Set(txs.map((t) => t.carModelId).filter((x): x is string => !!x))]),
+    versionsByModel(userId, [...new Set(txs.map((t) => carOf[t.number]).filter((x): x is string => !!x))]),
   ]);
   const used = [...new Set([...eff.values()].map((x) => x.setupId).filter((x): x is string => !!x))];
   const setups = Object.fromEntries((await setupRefs(userId, used)).map((r) => [r.id, r]));

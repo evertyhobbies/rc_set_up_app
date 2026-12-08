@@ -10,7 +10,7 @@ import { practicePins, practiceSessions, setups } from "@/db/schema";
 
 import type { SessionSetup, SetupChange, SetupRef } from "./practicePinTypes";
 export type { SessionSetup, SetupChange, SetupRef };
-type Pin = { sessionId: string; setupId: string; transponder: string; when: string };
+type Pin = { sessionId: string; setupId: string; transponder: string; when: string; car: string | null };
 
 const whenOf = (s: { at: string | null; date: string }) => s.at ?? `${s.date}T00:00:00`;
 
@@ -24,20 +24,26 @@ export async function pinsFor(userId: string, trackSlug: string, txs: string[], 
       transponder: practiceSessions.transponder,
       at: practiceSessions.at,
       date: practiceSessions.date,
+      car: setups.carModelId,
     })
     .from(practicePins)
     .innerJoin(practiceSessions, eq(practiceSessions.id, practicePins.sessionId))
+    .innerJoin(setups, eq(setups.id, practicePins.setupId))
     .where(and(eq(practicePins.userId, userId), eq(practiceSessions.trackSlug, trackSlug), eq(practiceSessions.kind, kind), inArray(practiceSessions.transponder, txs)));
-  return rows.map((r) => ({ sessionId: r.sessionId, setupId: r.setupId, transponder: r.transponder, when: whenOf(r) })).sort((a, b) => (a.when < b.when ? -1 : 1));
+  return rows.map((r) => ({ sessionId: r.sessionId, setupId: r.setupId, transponder: r.transponder, when: whenOf(r), car: r.car })).sort((a, b) => (a.when < b.when ? -1 : 1));
 }
 
-/** The setup each session ran on: its own pin, or carried over from the latest pin before it. */
-export function effectiveSetups(sessions: { id: string; transponder: string; at: string | null; date: string }[], pins: Pin[]) {
+/**
+ * The setup each session ran on: its own pin, or carried over from the latest pin before it on the same
+ * transponder in the same car (`car` = the car the chip was in that day; a chip moved to another car
+ * doesn't carry the old car's setup).
+ */
+export function effectiveSetups(sessions: { id: string; transponder: string; at: string | null; date: string; car?: string | null }[], pins: Pin[]) {
   const own = new Map(pins.map((p) => [p.sessionId, p.setupId]));
   const out = new Map<string, SessionSetup>();
   for (const s of sessions) {
     const when = whenOf(s);
-    const before = pins.filter((p) => p.transponder === s.transponder && p.sessionId !== s.id && p.when <= when);
+    const before = pins.filter((p) => p.transponder === s.transponder && p.sessionId !== s.id && p.when <= when && (s.car === undefined || p.car === s.car));
     const prev = before.length ? before[before.length - 1].setupId : null;
     const mine = own.get(s.id);
     out.set(s.id, mine ? { setupId: mine, pinned: true, changed: mine !== prev } : { setupId: prev, pinned: false, changed: false });
@@ -194,6 +200,7 @@ export async function raceSetups(
   trackSlug: string,
   races: { id: string; tx: string; seq: number }[],
   eventDate?: string | null, // only practice up to the event's day carries in
+  carOf?: Record<string, string | null>, // transponder → the car it's in for this event
 ) {
   const out = new Map<string, SessionSetup>();
   if (!races.length) return out;
@@ -208,7 +215,9 @@ export async function raceSetups(
   const pin = new Map(own.map((p) => [p.sessionId, p.setupId]));
   for (const tx of txs) {
     const cutoff = eventDate ? `${eventDate}T23:59:59` : null;
-    const fromPractice = practice.filter((p) => p.transponder === tx && (!cutoff || p.when <= cutoff)).at(-1)?.setupId ?? null;
+    const car = carOf ? carOf[tx] ?? null : undefined;
+    const fromPractice =
+      practice.filter((p) => p.transponder === tx && (!cutoff || p.when <= cutoff) && (car === undefined || p.car === car)).at(-1)?.setupId ?? null;
     let prev = fromPractice;
     for (const r of races.filter((x) => x.tx === tx).sort((a, b) => a.seq - b.seq)) {
       const mine = pin.get(r.id);

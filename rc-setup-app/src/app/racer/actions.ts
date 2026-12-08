@@ -7,13 +7,18 @@ import { carModels, racerSettings, transponderBrands, transponders } from "@/db/
 import { isSlug } from "@/lib/liverc";
 import { isUuid } from "@/lib/rows";
 import { currentUser, currentUserId, visibleTo } from "@/lib/currentUser";
+import { deleteEntry, moveEntry, setCarFrom } from "@/lib/transponderCars";
 
 function refresh() {
   revalidatePath("/racer");
   revalidatePath("/racer/settings");
   revalidatePath("/admin/transponders");
   revalidatePath("/admin");
+  revalidatePath("/garage");
 }
+
+const today = () => new Date().toISOString().slice(0, 10);
+const okDate = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
 
 async function upsert(values: Partial<typeof racerSettings.$inferInsert>) {
   const userId = await currentUserId();
@@ -79,14 +84,12 @@ export async function addTransponder(number: string, classLabel: string, carMode
     .select({ n: sql<number>`coalesce(max(${transponders.sortOrder}), -1)::int + 1` })
     .from(transponders)
     .where(mine);
-  await db.insert(transponders).values({
-    userId,
-    number: num,
-    classLabel: classLabel.trim().slice(0, 60) || null,
-    carModelId: await usableModel(carModelId),
-    brandId: await usableBrand(brandId),
-    sortOrder: n,
-  });
+  const car = await usableModel(carModelId);
+  const [t] = await db
+    .insert(transponders)
+    .values({ userId, number: num, classLabel: classLabel.trim().slice(0, 60) || null, carModelId: car, brandId: await usableBrand(brandId), sortOrder: n })
+    .returning({ id: transponders.id });
+  if (car) await setCarFrom(userId, t.id, car, today());
   refresh();
   return { ok: true };
 }
@@ -94,6 +97,8 @@ export async function addTransponder(number: string, classLabel: string, carMode
 export async function updateTransponder(
   id: string,
   patch: { number?: string; classLabel?: string; carModelId?: string | null; active?: boolean; brandId?: string | null },
+  /** For a car change: the day the chip went into that car (your local today). */
+  fromDate?: string,
 ) {
   if (!isUuid(id)) return { error: "Unknown transponder" };
   const userId = await currentUserId();
@@ -104,7 +109,8 @@ export async function updateTransponder(
     set.number = num;
   }
   if (patch.classLabel !== undefined) set.classLabel = patch.classLabel.trim().slice(0, 60) || null;
-  if (patch.carModelId !== undefined) set.carModelId = await usableModel(patch.carModelId);
+  let car: string | null | undefined;
+  if (patch.carModelId !== undefined) set.carModelId = car = await usableModel(patch.carModelId);
   if (patch.active !== undefined) set.active = patch.active;
   if (patch.brandId !== undefined) set.brandId = await usableBrand(patch.brandId);
   try {
@@ -115,8 +121,41 @@ export async function updateTransponder(
   } catch {
     return { error: "That number is already in your list" };
   }
+  // A car change is dated, so earlier runs stay with the car they were run in
+  if (car !== undefined) {
+    const [mine] = await db.select({ id: transponders.id }).from(transponders).where(and(eq(transponders.id, id), eq(transponders.userId, userId)));
+    if (mine) await setCarFrom(userId, id, car, okDate(fromDate) ? fromDate : today());
+  }
   refresh();
   return { ok: true };
+}
+
+/** The car this chip was in from a date on (the dashboard's car picker, for the day or event you're looking at). */
+export async function setTransponderCar(number: string, carModelId: string | null, fromDate: string) {
+  if (!okDate(fromDate)) return { error: "Pick a date" };
+  const userId = await currentUserId();
+  const [t] = await db
+    .select({ id: transponders.id })
+    .from(transponders)
+    .where(and(eq(transponders.userId, userId), eq(transponders.number, cleanNumber(number))));
+  if (!t) return { error: "That transponder isn't in your list" };
+  await setCarFrom(userId, t.id, await usableModel(carModelId), fromDate);
+  refresh();
+  return { ok: true };
+}
+
+export async function moveTransponderCar(entryId: string, fromDate: string) {
+  if (!isUuid(entryId)) return { error: "Unknown entry" };
+  const r = await moveEntry(await currentUserId(), entryId, fromDate);
+  refresh();
+  return r;
+}
+
+export async function deleteTransponderCar(entryId: string) {
+  if (!isUuid(entryId)) return { error: "Unknown entry" };
+  const r = await deleteEntry(await currentUserId(), entryId);
+  refresh();
+  return r;
 }
 
 export async function deleteTransponder(id: string) {

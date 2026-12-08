@@ -3,6 +3,8 @@ import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { PracticeDashboard } from "@/components/racer/PracticeDashboard";
 import { RaceDashboard } from "@/components/racer/RaceDashboard";
 import { getRacerSettings, listTransponders, modelChoices } from "@/lib/racer";
+import { currentUserId } from "@/lib/currentUser";
+import { carsOnDate } from "@/lib/transponderCars";
 
 export const dynamic = "force-dynamic";
 
@@ -12,16 +14,16 @@ export const dynamic = "force-dynamic";
  */
 export default async function RacerPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
   const { mode = "race" } = await searchParams;
-  const [s, txs, models] = await Promise.all([getRacerSettings(), listTransponders(), modelChoices()]);
+  const [s, txs, models, userId] = await Promise.all([getRacerSettings(), listTransponders(), modelChoices(), currentUserId()]);
+  // Race mode: the car each chip is in for the event's day (practice resolves its own day)
+  const carOf = mode === "practice" ? null : await carsOnDate(userId, s.eventDate);
   const carLabel = new Map(models.map((m) => [m.id, m.label]));
   const active = txs.filter((t) => t.active);
   const ready = !!(s.trackSlug && s.eventId && active.length);
-  const txList = active.map((t) => ({
-    number: t.number,
-    classLabel: t.classLabel,
-    carModelId: t.carModelId,
-    carLabel: t.carModelId ? (carLabel.get(t.carModelId) ?? null) : null,
-  }));
+  const txList = active.map((t) => {
+    const car = carOf ? carOf[t.number] ?? null : t.carModelId;
+    return { number: t.number, classLabel: t.classLabel, carModelId: car, carLabel: car ? (carLabel.get(car) ?? null) : null };
+  });
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl bg-surface-0 px-5 py-8">
@@ -53,7 +55,7 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
 
       {mode === "practice" ? (
         s.trackSlug && active.length ? (
-          <PracticeDashboard trackSlug={s.trackSlug} txs={txList} />
+          <PracticeDashboard trackSlug={s.trackSlug} txs={txList} models={models} />
         ) : (
           <div className="rounded-md border border-line bg-surface-1 p-6 text-center">
             <p className="mb-1 text-sm text-ink-primary">Set up timing to see your practice</p>
@@ -77,6 +79,8 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
           eventId={s.eventId!}
           timers={{ turnaroundSec: s.turnaroundSec, alertMin: s.alertMin, tireSauceMin: s.tireSauceMin }}
           txs={txList}
+          models={models}
+          eventDate={s.eventDate ?? null}
         />
       )}
     </main>
