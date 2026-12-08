@@ -31,6 +31,7 @@ type Widget = {
   font_size: number | null;
   multiline: boolean;
   align: number;
+  label_hint?: string | null;
 };
 
 /** A formula-safe field key: compute.ts passes every numeric field key in as a JS parameter name. */
@@ -40,6 +41,21 @@ function keyFor(pdfField: string, taken: Set<string>) {
   for (let i = 2; taken.has(key); i++) key = `${base}_${i}`;
   taken.add(key);
   return key;
+}
+
+/** PDF field names that say nothing about the box: "Text12", "Check Box 3", "Field_7", "untitled4", "T22"… */
+function genericName(pdfField: string) {
+  const n = pdfField.trim();
+  return (
+    /^(text|textfield|text\s*field|text\s*box|textbox|field|fill|check\s*box|checkbox|check|radio(\s*button)?|dropdown|drop\s*down|combo\s*box|list\s*box|untitled|form|box)?[\s_.\-#]*\d+([\s_.\-#]+\d+)*$/i.test(n) ||
+    /^[A-Za-z]{1,2}\d+$/.test(n)
+  );
+}
+
+/** The printed label (when the PDF name is generic), cleaned up. */
+function hintFor(ws: Widget[]) {
+  const h = ws.map((w) => (typeof w.label_hint === "string" ? w.label_hint.replace(/\s+/g, " ").trim().slice(0, 60) : "")).find(Boolean);
+  return h || null;
 }
 
 function labelFor(pdfField: string) {
@@ -109,7 +125,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tem
 
     for (const [pdfField, ws] of groups) {
       const linked = links.get(pdfField);
-      if (linked && existingFields.some((f) => f.id === linked.fieldId)) {
+      const linkedField = linked ? existingFields.find((f) => f.id === linked.fieldId) : undefined;
+      if (linked && linkedField) {
+        // A field still named after a generic PDF box ("Text12") takes the printed label; names you chose stay
+        const hint = genericName(pdfField) ? hintFor(ws) : null;
+        if (hint && (linkedField.label === labelFor(pdfField) || linkedField.label === pdfField))
+          await db.update(templateFields).set({ label: hint }).where(eq(templateFields.id, linkedField.id));
         fieldFor.set(pdfField, { fieldId: linked.fieldId, corner: linked.corner, axle: linked.axle });
         continue;
       }
@@ -129,7 +150,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tem
       const candidateKey = "sheet_" + pdfField.replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 50);
       const reuse = sheetFieldByKey.get(candidateKey);
       if (reuse) {
-        await db.update(templateFields).set({ type, options }).where(eq(templateFields.id, reuse.id));
+        // Swap a generic name for the printed label, unless you've renamed the field yourself
+        const hint = genericName(pdfField) ? hintFor(ws) : null;
+        const relabel = hint && reuse.label === labelFor(pdfField) ? { label: hint } : {};
+        await db.update(templateFields).set({ type, options, ...relabel }).where(eq(templateFields.id, reuse.id));
         fieldFor.set(pdfField, { fieldId: reuse.id, corner: null });
         continue;
       }
@@ -138,7 +162,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tem
         .values({
           sectionId: section.id,
           key: keyFor(pdfField, taken),
-          label: labelFor(pdfField),
+          label: (genericName(pdfField) && hintFor(ws)) || labelFor(pdfField),
           unit: null,
           type,
           scope: "car",
@@ -172,7 +196,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tem
           fieldId: fieldFor.get(w.field_name)!.fieldId,
           corner: fieldFor.get(w.field_name)!.corner,
           axle: fieldFor.get(w.field_name)!.axle ?? null,
-          ...(display.get(`${w.field_name}|${w.export_value ?? ""}`) ?? {}),
+          ...(() => {
+            // Keep display info from an earlier build; boxes with generic PDF names get the printed label
+            const d = display.get(`${w.field_name}|${w.export_value ?? ""}`);
+            const generic = genericName(w.field_name);
+            return {
+              ...(d ?? {}),
+              label: d?.label ?? (generic ? hintFor(groups.get(w.field_name) ?? [w]) : null),
+              choiceLabel: d?.choiceLabel ?? (generic && w.kind === "radio" ? w.label_hint?.slice(0, 40) ?? null : null),
+            };
+          })(),
         }))
       );
     }
