@@ -15,6 +15,11 @@ import { SummaryView } from "@/components/SummaryView";
 import { getDrawing } from "@/lib/drawing";
 import { AllFields } from "@/components/AllFields";
 import { VersionActions } from "@/components/VersionActions";
+import { CustomSheet } from "@/components/CustomSheet";
+import { CompareBar } from "@/components/CompareBar";
+import { SaveVersionForm } from "@/components/SaveVersionForm";
+import { loadCustomAreas, setupValueMap } from "@/lib/customSheet";
+import { listVersions } from "@/lib/modelSetups";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +31,7 @@ export default async function ModelSetupPage({
   searchParams,
 }: {
   params: Promise<{ id: string; setupId: string }>;
-  searchParams: Promise<{ view?: string; tier?: string }>;
+  searchParams: Promise<{ view?: string; tier?: string; compare?: string }>;
 }) {
   const { id, setupId } = await params;
   const sp = await searchParams;
@@ -40,7 +45,7 @@ export default async function ModelSetupPage({
   if (!model || !setup) notFound();
 
   const template = await templateForModel(model.id);
-  const view: View = sp.view === "sheet" || sp.view === "fields" ? sp.view : "summary";
+  const view: View = template.custom ? "summary" : sp.view === "fields" ? "fields" : sp.view === "sheet" ? "sheet" : "summary";
   const tier = sp.tier === "all" ? "all" : "main";
   const path = `/models/${id}/setups/${setupId}`;
   const readOnly = !setup.isMaster;
@@ -58,7 +63,7 @@ export default async function ModelSetupPage({
     <main className={`mx-auto min-h-screen bg-surface-0 px-4 py-6 ${view === "sheet" ? "max-w-[1500px]" : "max-w-3xl"}`}>
       <PageHeader back={`/models/${id}`} eyebrow={`${model.manufacturer} ${model.name}`} title={title} sub={sub} />
 
-      <nav className="mb-4 inline-flex rounded-md border border-line bg-surface-1 p-0.5 text-sm">
+      <nav className={`mb-4 inline-flex rounded-md border border-line bg-surface-1 p-0.5 text-sm ${template.custom ? "hidden" : ""}`}>
         {(["summary", "sheet", "fields"] as const).map((v) => (
           <Link
             key={v}
@@ -77,7 +82,17 @@ export default async function ModelSetupPage({
         </div>
       )}
 
-      {!template.sheetName ? (
+      {template.custom && view === "summary" ? (
+        <CustomSection
+          carModelId={id}
+          templateId={template.id}
+          setupId={setupId}
+          path={path}
+          isMaster={setup.isMaster}
+          values={initial}
+          compareId={sp.compare && isUuid(sp.compare) ? sp.compare : null}
+        />
+      ) : !template.sheetName ? (
         <p className="text-sm text-ink-secondary">
           No setup sheet yet. <Link href={`/admin/models/${id}`} className="text-accent">Upload it in Admin</Link>.
         </p>
@@ -120,6 +135,51 @@ async function FieldsSection({ setupId, path, tier, readOnly }: { setupId: strin
   return (
     <div className={readOnly ? "pointer-events-none opacity-90" : ""}>
       <AllFields sections={data.sections} setupId={setupId} path={path} tier={tier} hrefFor={(t) => `${path}?view=fields${t === "all" ? "&tier=all" : ""}`} />
+    </div>
+  );
+}
+
+async function CustomSection(props: {
+  carModelId: string;
+  templateId: string;
+  setupId: string;
+  path: string;
+  isMaster: boolean;
+  values: SheetValues;
+  compareId: string | null;
+}) {
+  const [areas, drawing, versions] = await Promise.all([
+    loadCustomAreas(props.templateId),
+    getDrawing(props.carModelId),
+    props.isMaster ? listVersions(props.carModelId) : Promise.resolve([]),
+  ]);
+  const cmp = props.compareId ? versions.find((v) => v.id === props.compareId) ?? null : null;
+  const compare = cmp ? { label: `v${cmp.versionNo}`, values: await setupValueMap(cmp.id) } : null;
+  const empty = areas.every((a) => a.fields.length === 0);
+
+  if (!props.isMaster) return <CustomSheet mode="view" areas={areas} drawing={drawing} values={props.values} />;
+  return (
+    <div className="space-y-4">
+      {empty && (
+        <p className="rounded-md border border-warn/40 bg-warn/5 p-3 text-sm text-ink-secondary">
+          This sheet has no settings yet. <Link href={`/admin/models/${props.carModelId}/builder`} className="text-accent">Add them in the layout editor</Link>.
+        </p>
+      )}
+      <div className="rounded-md border border-accent/40 bg-surface-1 p-3">
+        <SaveVersionForm
+          carModelId={props.carModelId}
+          nextVersion={(versions[0]?.versionNo ?? 0) + 1}
+          defaults={{ name: "", track: "", eventDate: new Date().toISOString().slice(0, 10) }}
+          versionsBase={`/models/${props.carModelId}/setups`}
+        />
+      </div>
+      <CompareBar
+        carModelId={props.carModelId}
+        path={props.path}
+        versions={versions.map((v) => ({ id: v.id, versionNo: v.versionNo ?? 0, name: v.name }))}
+        current={cmp?.id ?? null}
+      />
+      <CustomSheet mode="edit" areas={areas} drawing={drawing} values={props.values} setupId={props.setupId} path={props.path} compare={compare} />
     </div>
   );
 }

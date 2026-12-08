@@ -60,11 +60,20 @@ export default async function ModelPage({ params }: { params: Promise<{ id: stri
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-wider text-accent">Master</div>
-                <div className="text-sm text-ink-secondary">The working setup: edit it on the sheet, then save versions.</div>
+                <div className="text-sm text-ink-secondary">{template.custom ? "The working setup: edit it on the Summary, then save versions." : "The working setup: edit it on the sheet, then save versions."}</div>
               </div>
               <div className="flex gap-2">
-                <Link href={`${base}/${master.id}?view=summary`} className={btnGhost}>Summary</Link>
-                <Link href={`${base}/${master.id}?view=sheet`} className={btnPrimary}>Edit on sheet</Link>
+                {template.custom ? (
+                  <>
+                    {canEdit && <Link href={`/admin/models/${model.id}/builder`} className={btnGhost}>Edit layout</Link>}
+                    <Link href={`${base}/${master.id}?view=summary`} className={btnPrimary}>Edit master</Link>
+                  </>
+                ) : (
+                  <>
+                    <Link href={`${base}/${master.id}?view=summary`} className={btnGhost}>Summary</Link>
+                    <Link href={`${base}/${master.id}?view=sheet`} className={btnPrimary}>Edit on sheet</Link>
+                  </>
+                )}
               </div>
             </div>
             <div className="mt-4 border-t border-line pt-4">
@@ -88,7 +97,7 @@ export default async function ModelPage({ params }: { params: Promise<{ id: stri
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">Versions</h2>
             </div>
-            <div className="mb-3">
+            <div className={template.custom ? "hidden" : "mb-3"}>
               <ImportFilledSheet carModelId={model.id} templateId={template.id} nextVersion={(versions[0]?.versionNo ?? 0) + 1} />
             </div>
             {versions.length === 0 && <p className="text-sm text-ink-muted">No versions yet. Save the master as v1 when it&apos;s ready.</p>}

@@ -89,6 +89,8 @@ export const setupTemplates = pgTable("setup_templates", {
   // Set once a manufacturer's editable PDF sheet has been imported.
   sheetName: text("sheet_name"),
   sheetFilename: text("sheet_filename"),
+  // A sheet built in the app (fields placed around the model's drawing) instead of a PDF
+  custom: boolean("custom").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

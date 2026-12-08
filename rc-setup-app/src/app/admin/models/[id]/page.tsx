@@ -14,6 +14,7 @@ import { FileManager } from "@/components/FileManager";
 import { canEditModel } from "@/lib/currentUser";
 import { DownloadsLinkEditor } from "@/components/DownloadsLink";
 import { DrawingEditor } from "@/components/DrawingEditor";
+import { CustomSheetChoice } from "@/components/CustomSheetChoice";
 import { getDrawing } from "@/lib/drawing";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,15 @@ export default async function AdminModelPage({
       {/* 1. Setup sheet = the template */}
       <section className="mb-6 rounded-md border border-line bg-surface-1 p-4">
         <h2 className="text-sm font-medium text-ink-primary">1 · Setup sheet</h2>
-        {hasSheet && sheet !== "replace" ? (
+        {template.custom ? (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm text-ink-primary">Custom setup sheet</div>
+              <div className="font-mono text-[11px] text-ink-muted">Built in the app around the drawing · edited on the Summary</div>
+            </div>
+            <Link href={`${path}/builder`} className={btnPrimary}>Edit sheet layout</Link>
+          </div>
+        ) : hasSheet && sheet !== "replace" ? (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-sm text-ink-primary">{template.sheetName}</div>
@@ -67,7 +76,10 @@ export default async function AdminModelPage({
                 {template.sheetFilename} · {boxes.length} fillable boxes · the master is edited on this sheet
               </div>
             </div>
-            <Link href={`${path}?sheet=replace`} className={btnGhost}>Replace with newer PDF</Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href={`${path}?sheet=replace`} className={btnGhost}>Replace with newer PDF</Link>
+              <CustomSheetChoice carModelId={model.id} replacing />
+            </div>
           </div>
         ) : (
           <>
@@ -75,6 +87,14 @@ export default async function AdminModelPage({
               Upload the manufacturer&apos;s <b>editable</b> PDF setup sheet. It becomes the template for this model/year, and the master
               setup is edited directly on it.{hasSheet && " Replacing keeps every value already entered."}
             </p>
+            {!hasSheet && (
+              <div className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-accent/30 bg-accent/5 p-3">
+                <p className="flex-1 text-sm text-ink-secondary">
+                  No PDF, or don&apos;t like it? Build your own sheet in the app around the car&apos;s drawing.
+                </p>
+                <CustomSheetChoice carModelId={model.id} />
+              </div>
+            )}
             <SheetImporter
               templateId={template.id}
               defaultName={`${model.manufacturer} ${model.name} setup sheet`}
@@ -96,7 +116,11 @@ export default async function AdminModelPage({
           <div className="mb-2 text-xs font-medium text-ink-secondary">Drawing</div>
           <DrawingEditor carModelId={model.id} drawing={drawing} />
         </div>
-        {hasSheet ? (
+        {template.custom ? (
+          <p className="text-sm text-ink-muted">
+            The custom sheet <i>is</i> the summary layout. <Link href={`${path}/builder`} className="text-accent">Edit it here</Link>.
+          </p>
+        ) : hasSheet ? (
           <SlotEditor
             templateId={template.id}
             path={path}
