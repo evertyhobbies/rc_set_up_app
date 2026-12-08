@@ -78,6 +78,13 @@
       "when": 1796750000000,
       "tag": "0010_catalog_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796760000000,
+      "tag": "0011_parts",
+      "breakpoints": true
     }
   ]
 }
