@@ -201,7 +201,9 @@ function PartRow({ p, kind, models, brands, car }: { p: Part; kind: PartKind; mo
   const [confirm, setConfirm] = useState(false);
   const [qty, setQty] = useState(p.qty);
   const [pending, start] = useTransition();
-  const chips = kind.fields.map((f) => p.details[f.key]).filter(Boolean);
+  const chips = kind.fields
+    .map((f) => p.details[f.key] && (f.suffix && /^[\d.]+$/.test(p.details[f.key]) ? p.details[f.key] + f.suffix : p.details[f.key]))
+    .filter(Boolean);
   const stepper = "flex h-7 w-7 items-center justify-center rounded-md border border-line text-ink-secondary hover:text-ink-primary disabled:opacity-30";
 
   if (editing)
@@ -231,7 +233,7 @@ function PartRow({ p, kind, models, brands, car }: { p: Part; kind: PartKind; mo
 
   return (
     <li className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 last:border-0">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
         <div className="truncate text-sm text-ink-primary">
           {p.name}
           {p.retired && <span className="ml-2 rounded border border-line px-1 py-0.5 font-mono text-[10px] text-ink-muted">retired</span>}
