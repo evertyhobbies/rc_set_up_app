@@ -6,6 +6,7 @@ import type { LeaderRow } from "@/app/api/racer/practice/route";
 import { PracticeAnalysis } from "./PracticeAnalysis";
 import { SetupDraft } from "./SetupDraft";
 import { PrepPanel } from "./PrepPanel";
+import { FeedbackPanel } from "./FeedbackPanel";
 import { lapSeconds } from "@/lib/lapTime";
 import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
 import type { SessionSetup, SetupRef } from "@/lib/practicePinTypes";
@@ -20,6 +21,7 @@ type DayData = {
   setups: Record<string, SetupRef>;
   versions: Record<string, SetupRef[]>;
   prepped?: string[];
+  feedback?: Record<string, number | null>;
   fetchedAt: string;
 };
 
@@ -43,7 +45,8 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
   const [day, setDay] = useState<DayData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const [tab, setTab] = useState<"live" | "laps" | "board" | "analysis" | "setup" | "prep">("live");
+  const [tab, setTab] = useState<"live" | "laps" | "board" | "analysis" | "setup" | "prep" | "feedback">("live");
+  const [feedbackFor, setFeedbackFor] = useState<PracticeSession | null>(null);
   const [prepFor, setPrepFor] = useState<PracticeSession | null>(null);
   const [draft, setDraft] = useState<{ session: PracticeSession; carModelId: string } | null>(null);
   const rightRef = useRef<HTMLDivElement>(null);
@@ -165,6 +168,12 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
                 versions={(t.carModelId && day.versions?.[t.carModelId]) || []}
                 onSetupChanged={loadDay}
                 prepped={day.prepped ?? []}
+                feedback={day.feedback ?? {}}
+                onFeedback={(session) => {
+                  setFeedbackFor(session);
+                  setTab("feedback");
+                  if (window.innerWidth < 1024) setTimeout(() => rightRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+                }}
                 onPrep={(session) => {
                   setPrepFor(session);
                   setTab("prep");
@@ -199,6 +208,7 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
               ["analysis", "Analysis"],
               ...(draft ? ([["setup", "New setup"]] as const) : []),
               ...(prepFor ? ([["prep", "Prep"]] as const) : []),
+              ...(feedbackFor ? ([["feedback", "Feedback"]] as const) : []),
             ] as const
           ).map(([k, label]) => (
             <button
@@ -226,6 +236,21 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
         </div>
         {tab === "live" ? (
           <iframe title="LiveRC live timing" src={`https://${trackSlug}.liverc.com/live/scoring/`} className="w-full flex-1 bg-white" />
+        ) : tab === "feedback" && feedbackFor && day ? (
+          <FeedbackPanel
+            key={feedbackFor.id}
+            session={feedbackFor}
+            date={day.date}
+            onSaved={async () => {
+              await loadDay();
+              setFeedbackFor(null);
+              setTab("laps");
+            }}
+            onCancel={() => {
+              setFeedbackFor(null);
+              setTab("laps");
+            }}
+          />
         ) : tab === "prep" && prepFor && day ? (
           <PrepPanel
             key={prepFor.id}
@@ -283,6 +308,8 @@ function TxPractice({
   onNewVersion,
   prepped,
   onPrep,
+  feedback,
+  onFeedback,
   selected,
   onSelect,
 }: {
@@ -297,6 +324,8 @@ function TxPractice({
   onNewVersion: (s: PracticeSession) => void;
   prepped: string[];
   onPrep: (s: PracticeSession) => void;
+  feedback: Record<string, number | null>;
+  onFeedback: (s: PracticeSession) => void;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -352,6 +381,7 @@ function TxPractice({
                 <th className="py-1 font-normal">Avg</th>
                 <th className="py-1 text-right font-normal">Setup</th>
                 <th className="py-1 pl-1.5 text-right font-normal">Prep</th>
+                <th className="py-1 pl-1.5 text-right font-normal">Feedback</th>
               </tr>
             </thead>
             <tbody>
@@ -386,17 +416,27 @@ function TxPractice({
                         onPrep(s);
                       }}
                       title={prepped.includes(s.id) ? "Tire prep saved: tap to view or change" : "Add tire prep for this run"}
-                      className={`rounded px-1.5 py-0.5 font-mono text-[11px] ${
+                      className={`whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[11px] ${
                         prepped.includes(s.id) ? "bg-warn/80 font-semibold text-surface-0" : "border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent"
                       }`}
                     >
                       {prepped.includes(s.id) ? "prep" : "+ prep"}
                     </button>
                   </td>
+                  <td className="py-1.5 pl-1.5 text-right">
+                    <FeedbackChip
+                      has={s.id in feedback}
+                      rating={feedback[s.id] ?? null}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onFeedback(s);
+                      }}
+                    />
+                  </td>
                 </tr>,
                 picking === s.id && (
                   <tr key={`${s.id}-pick`}>
-                    <td colSpan={6} className="pb-2">
+                    <td colSpan={7} className="pb-2">
                       <SetupPicker
                         t={t}
                         session={s}
@@ -421,7 +461,7 @@ function TxPractice({
             </tbody>
           </table>
           <p className="mt-1 text-[11px] text-ink-muted">
-            Tap a session to see its laps, its setup to attach a version, or prep to log tire prep. Sessions keep the last attached setup until you change it.
+            Tap a session to see its laps, its setup to attach a version, prep to log tire prep, or feedback to note how it felt. Sessions keep the last attached setup until you change it.
           </p>
         </>
       )}
@@ -580,7 +620,7 @@ function SetupChip({
   open: boolean;
   onClick: (e: React.MouseEvent) => void;
 }) {
-  const base = "rounded px-1.5 py-0.5 font-mono text-[11px] transition-colors";
+  const base = "whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[11px] transition-colors";
   if (!setup)
     return (
       <button onClick={onClick} className={`${base} border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent ${open ? "border-accent text-accent" : ""}`}>
@@ -689,5 +729,21 @@ function SetupPicker({
         Close
       </button>
     </div>
+  );
+}
+
+function FeedbackChip({ has, rating, onClick }: { has: boolean; rating: number | null; onClick: (e: React.MouseEvent) => void }) {
+  const base = "whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[11px]";
+  if (!has)
+    return (
+      <button onClick={onClick} title="Note how this run felt" className={`${base} border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent`}>
+        + add
+      </button>
+    );
+  const color = rating === null ? "bg-ink-muted" : rating <= 3 ? "bg-red-400/80" : rating <= 6 ? "bg-warn/80" : rating <= 8 ? "bg-accent/80" : "bg-emerald-400/90";
+  return (
+    <button onClick={onClick} title={rating === null ? "Feedback saved (not rated)" : `Rated ${rating}/10`} className={`${base} ${color} min-w-[2.25rem] font-semibold text-surface-0`}>
+      {rating === null ? "✓" : `${rating}/10`}
+    </button>
   );
 }

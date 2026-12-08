@@ -5,7 +5,7 @@ import { getRacerSettings, listTransponders } from "@/lib/racer";
 import { currentUserId } from "@/lib/currentUser";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { practicePreps } from "@/db/schema";
+import { practiceFeedback, practicePreps } from "@/db/schema";
 import { effectiveSetups, pinsFor, setupRefs, versionsByModel, type SessionSetup } from "@/lib/practicePins";
 
 export const dynamic = "force-dynamic";
@@ -57,8 +57,16 @@ export async function GET(req: NextRequest) {
       ? await db.select({ id: practicePreps.sessionId }).from(practicePreps).where(and(eq(practicePreps.userId, userId), inArray(practicePreps.sessionId, ids)))
       : [];
     const prepped = preps.map((p) => p.id);
+    // Runs with feedback → their 1–10 rating (null when saved without one)
+    const fb = ids.length
+      ? await db
+          .select({ id: practiceFeedback.sessionId, data: practiceFeedback.data })
+          .from(practiceFeedback)
+          .where(and(eq(practiceFeedback.userId, userId), inArray(practiceFeedback.sessionId, ids)))
+      : [];
+    const feedback = Object.fromEntries(fb.map((f) => [f.id, (f.data as { rating?: number | null })?.rating ?? null]));
 
-    return NextResponse.json({ date, total: all.length, sessions: mine, leaderboards, setupOf, prepped, setups, versions, fetchedAt: new Date().toISOString() });
+    return NextResponse.json({ date, total: all.length, sessions: mine, leaderboards, setupOf, prepped, feedback, setups, versions, fetchedAt: new Date().toISOString() });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't reach LiveRC" }, { status: 502 });
   }
