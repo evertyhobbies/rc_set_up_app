@@ -151,7 +151,7 @@ export default async function LogbookEntryPage({ params }: { params: Promise<{ i
                       >
                         <span
                           className={`rounded px-1.5 py-0.5 font-mono text-[11px] ${
-                            ch ? "bg-accent font-semibold text-surface-0" : r.setupPinned ? "border border-accent/60 text-accent" : "text-ink-muted"
+                            ch ? "bg-accent font-semibold text-on-accent" : r.setupPinned ? "border border-accent/60 text-accent" : "text-ink-muted"
                           }`}
                         >
                           {r.setupLabel?.split(" · ")[0]}
@@ -189,7 +189,7 @@ export default async function LogbookEntryPage({ params }: { params: Promise<{ i
                     {fb ? (
                       <div className="space-y-1">
                         {fb.rating != null && (
-                          <span className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold text-surface-0 ${ratingColor(fb.rating)}`}>{fb.rating}/10</span>
+                          <span className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold text-on-color ${ratingColor(fb.rating)}`}>{fb.rating}/10</span>
                         )}
                         <div className="text-[11px] text-ink-secondary">
                           {[

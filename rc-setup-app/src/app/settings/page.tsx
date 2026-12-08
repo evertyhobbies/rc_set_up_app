@@ -5,7 +5,9 @@ import { ChevronRight, DatabaseIcon, FileIcon, TagIcon, UsersIcon } from "@/comp
 import { TimerSettings } from "@/components/racer/TimerSettings";
 import { Section } from "@/components/settings/Section";
 import { TimingSettingsCard } from "@/components/settings/TimingSettingsCard";
-import { currentUser } from "@/lib/currentUser";
+import { DisplaySettings } from "@/components/settings/DisplaySettings";
+
+import { currentPrefs, currentUser } from "@/lib/currentUser";
 import { getRacerSettings, listBrands, listTransponders, modelChoices } from "@/lib/racer";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +60,10 @@ export default async function SettingsPage() {
               </form>
             </div>
           )}
+        </Section>
+
+        <Section title="Display">
+          <DisplaySettings initial={await currentPrefs()} />
         </Section>
 
         <Section title="Timing & results">

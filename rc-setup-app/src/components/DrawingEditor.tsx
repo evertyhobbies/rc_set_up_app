@@ -292,7 +292,7 @@ function Slider(props: { label: string; hint: string; value: number; min: number
       </span>
       <input
         type="range"
-        className="w-full accent-[#58d6c4]"
+        className="w-full accent-accent"
         aria-label={props.label}
         min={props.min}
         max={props.max}
@@ -402,7 +402,7 @@ function AxleBox({
       style={{ top: `${axles[which] * 100}%` }}
     >
       <div className="h-0 w-full border-t-2 border-dashed border-accent" />
-      <span className="absolute right-full mr-1 whitespace-nowrap rounded bg-accent px-1 font-mono text-[9px] font-semibold text-surface-0">
+      <span className="absolute right-full mr-1 whitespace-nowrap rounded bg-accent px-1 font-mono text-[9px] font-semibold text-on-accent">
         {which === "front" ? "F" : "R"}
       </span>
     </div>

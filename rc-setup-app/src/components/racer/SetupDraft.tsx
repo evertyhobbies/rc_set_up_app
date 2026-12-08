@@ -116,7 +116,7 @@ export function SetupDraft({
         {sheet?.custom && (
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
-              <input type="checkbox" checked={updateMaster} onChange={(e) => setUpdateMaster(e.target.checked)} className="accent-[#58d6c4]" />
+              <input type="checkbox" checked={updateMaster} onChange={(e) => setUpdateMaster(e.target.checked)} className="accent-accent" />
               Also make this the master (your current working setup)
             </label>
             <span className="ml-auto text-xs text-ink-muted">
@@ -125,7 +125,7 @@ export function SetupDraft({
             <button
               disabled={busy || !name.trim()}
               onClick={() => save(true)}
-              className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface-0 disabled:opacity-40"
+              className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-40"
             >
               {busy ? "Saving…" : "Save & attach"}
             </button>

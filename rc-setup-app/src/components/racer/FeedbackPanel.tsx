@@ -74,7 +74,7 @@ export function FeedbackPanel({
         <button onClick={onCancel} className="text-xs text-ink-muted hover:text-ink-secondary">
           Cancel
         </button>
-        <button disabled={busy || saved === undefined} onClick={() => send("POST")} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface-0 disabled:opacity-40">
+        <button disabled={busy || saved === undefined} onClick={() => send("POST")} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-40">
           {busy ? "Saving…" : "Save feedback"}
         </button>
       </div>
@@ -96,7 +96,7 @@ export function FeedbackPanel({
                       aria-label={`Rating ${n}`}
                       onClick={() => setFb((x) => ({ ...x, rating: x.rating === n ? null : n }))}
                       className={`h-10 rounded font-mono text-sm transition-colors ${
-                        on ? `${BAND_COLOR[bandOf(n)]} font-semibold text-surface-0` : "bg-surface-2 text-ink-secondary hover:text-ink-primary"
+                        on ? `${BAND_COLOR[bandOf(n)]} font-semibold text-on-color` : "bg-surface-2 text-ink-secondary hover:text-ink-primary"
                       }`}
                     >
                       {n}

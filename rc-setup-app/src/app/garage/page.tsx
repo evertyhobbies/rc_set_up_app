@@ -45,7 +45,7 @@ export default async function GaragePage() {
           <h1 className="text-3xl font-semibold tracking-tight text-ink-primary">Garage</h1>
           <p className="mt-1 text-sm text-ink-secondary">Your cars, the chips in them, their setups and manuals.</p>
         </div>
-        <Link href="/models/new" className="shrink-0 rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-surface-0 hover:brightness-110">
+        <Link href="/models/new" className="shrink-0 rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-on-accent hover:brightness-110">
           + Add car
         </Link>
       </div>
@@ -95,7 +95,7 @@ export default async function GaragePage() {
               </dl>
 
               <div className="mt-auto flex flex-wrap gap-2 pt-5">
-                <Link href={`/models/${c.id}`} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface-0 hover:brightness-110">
+                <Link href={`/models/${c.id}`} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:brightness-110">
                   Setups
                 </Link>
                 <Link href={`/files#${c.id}`} className="rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40">

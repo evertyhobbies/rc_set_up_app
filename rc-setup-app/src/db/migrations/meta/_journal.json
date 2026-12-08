@@ -134,6 +134,13 @@
       "when": 1797200000000,
       "tag": "0018_custom_sides",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797260000000,
+      "tag": "0019_display_prefs",
+      "breakpoints": true
     }
   ]
 }

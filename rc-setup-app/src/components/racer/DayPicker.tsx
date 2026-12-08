@@ -118,7 +118,7 @@ export function DayPicker({
                   title={mine ? `${mine} of your runs · ${track} sessions at the track` : track ? `${track} sessions at the track (none of yours)` : "No practice"}
                   className={`relative flex h-8 flex-col items-center justify-center rounded text-xs transition-colors ${
                     on
-                      ? "bg-accent font-medium text-surface-0"
+                      ? "bg-accent font-medium text-on-accent"
                       : mine
                         ? "border border-accent/60 text-ink-primary hover:bg-accent/15"
                         : track
@@ -154,7 +154,7 @@ export function DayPicker({
             <button className="text-ink-muted hover:text-ink-primary" onClick={() => onChange([])}>
               Clear
             </button>
-            <button className="ml-auto rounded bg-accent px-2.5 py-0.5 font-medium text-surface-0" onClick={() => setOpen(false)}>
+            <button className="ml-auto rounded bg-accent px-2.5 py-0.5 font-medium text-on-accent" onClick={() => setOpen(false)}>
               Done
             </button>
           </div>

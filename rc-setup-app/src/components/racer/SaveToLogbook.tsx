@@ -64,7 +64,7 @@ export function SaveToLogbook({ kind, date }: { kind: "race" | "practice"; date?
           disabled={busy || saved === undefined}
           onClick={save}
           title={saved ? `Save again to pick up anything added since` : undefined}
-          className={`rounded-md px-2.5 py-1 font-medium disabled:opacity-40 ${saved ? "border border-accent/60 text-accent" : "bg-accent text-surface-0"}`}
+          className={`rounded-md px-2.5 py-1 font-medium disabled:opacity-40 ${saved ? "border border-accent/60 text-accent" : "bg-accent text-on-accent"}`}
         >
           {busy ? "Saving…" : saved ? "Update" : `Save ${what} to logbook`}
         </button>

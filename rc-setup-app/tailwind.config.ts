@@ -1,22 +1,29 @@
 import type { Config } from "tailwindcss";
 
+const v = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 export default {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      // Colours come from CSS variables (globals.css) so the Display setting can switch dark/light and the accent
       colors: {
         surface: {
-          0: "#0B0D0A", // page background
-          1: "#14170F", // card
-          2: "#1C2016", // raised card / active field
+          0: v("surface-0"), // page background
+          1: v("surface-1"), // card
+          2: v("surface-2"), // raised card / active field
         },
-        line: "#262B20",
-        accent: "#58D6C4", // telemetry teal — primary readouts
-        warn: "#E8A33D", // amber — computed/highlighted values
+        line: v("line"),
+        accent: v("accent"), // primary readouts (your chosen accent)
+        "on-accent": v("on-accent"), // text on an accent background
+        warn: v("warn"), // amber — computed/highlighted values
+        "on-color": v("on-color"), // text on amber / red / green chips
+        field: v("field"), // value boxes
+        "field-ink": v("field-ink"),
         ink: {
-          primary: "#EDEFE6",
-          secondary: "#8B9080",
-          muted: "#5B5F53",
+          primary: v("ink-primary"),
+          secondary: v("ink-secondary"),
+          muted: v("ink-muted"),
         },
       },
       fontFamily: {

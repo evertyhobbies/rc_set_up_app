@@ -81,7 +81,7 @@ export function CatalogModels({
           <div className="w-24">
             <input className={`${input} font-mono`} value={year} inputMode="numeric" onChange={(e) => setYear(e.target.value.replace(/\D/g, "").slice(0, 4))} aria-label="Year" />
           </div>
-          <button type="submit" disabled={pending || !model.trim() || year.length !== 4} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-surface-0 disabled:opacity-40">
+          <button type="submit" disabled={pending || !model.trim() || year.length !== 4} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-40">
             Add model
           </button>
         </div>
@@ -157,7 +157,7 @@ function ModelRow({
               <option key={s}>{s}</option>
             ))}
           </select>
-          <button type="submit" disabled={pending} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface-0">
+          <button type="submit" disabled={pending} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent">
             Save
           </button>
           <button type="button" className="rounded-md border border-line px-3 py-1.5 text-sm text-ink-secondary" onClick={() => setEditing(false)}>
