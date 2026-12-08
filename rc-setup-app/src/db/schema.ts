@@ -9,6 +9,8 @@ import {
   real,
   boolean,
   primaryKey,
+  date,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 // Field data type — how the value is entered/rendered
@@ -528,4 +530,22 @@ export const carNicknames = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.carModelId], name: "car_nicknames_pk" })],
+);
+
+// Which car a transponder was in, from a date on (chips move between cars). Runs use the car on their date.
+export const transponderCars = pgTable(
+  "transponder_cars",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    transponderId: uuid("transponder_id")
+      .notNull()
+      .references(() => transponders.id, { onDelete: "cascade" }),
+    carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
+    fromDate: date("from_date", { mode: "string" }).notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("transponder_cars_tx_date").on(t.transponderId, t.fromDate)],
 );

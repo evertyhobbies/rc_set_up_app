@@ -158,7 +158,7 @@ function TxRow({ t, brands, models, onBrandAdded }: { t: Tx; brands: Brand[]; mo
           placeholder="Alias, e.g. 25.5 TC"
           aria-label={`Alias for ${t.number}`}
         />
-        <ModelSelect value={t.carModelId} models={models} onChange={(v) => run(() => updateTransponder(t.id, { carModelId: v }))} />
+        <ModelSelect value={t.carModelId} models={models} onChange={(v) => run(() => updateTransponder(t.id, { carModelId: v }, new Date().toLocaleDateString("en-CA")))} />
         {confirm ? (
           <span className="flex items-center gap-1">
             <button className={`${btnDanger} px-2.5 py-1.5`} disabled={pending} onClick={() => run(() => deleteTransponder(t.id))}>

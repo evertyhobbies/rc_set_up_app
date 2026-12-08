@@ -10,6 +10,7 @@ import { normalizePrep, type Prep } from "./prep";
 import { raceRun, sheetRanks } from "./raceRuns";
 import { buildSchedule } from "./raceSchedule";
 import { getRacerSettings, listTransponders, modelChoices } from "./racer";
+import { carsOnDate } from "./transponderCars";
 
 export type LogResult = {
   // race
@@ -33,15 +34,17 @@ export type LogResult = {
 
 type RunRow = typeof logbookRuns.$inferInsert;
 
-/** Who and what each transponder is right now: frozen into the logbook when you save. */
-async function carsNow() {
-  const [txs, models] = await Promise.all([listTransponders(), modelChoices()]);
+/** The car each transponder was in on the day: frozen into the logbook when you save. */
+async function carsNow(userId: string, date: string | null | undefined) {
+  const [txs, models, carOf] = await Promise.all([listTransponders(), modelChoices(), carsOnDate(userId, date)]);
   const label = new Map(models.map((m) => [m.id, m.label]));
   return {
     txs,
+    carOf,
     car: (tx: string) => {
       const t = txs.find((x) => x.number === tx);
-      return { carModelId: t?.carModelId ?? null, carLabel: t?.carModelId ? label.get(t.carModelId) ?? null : null, alias: t?.classLabel ?? null };
+      const id = carOf[tx] ?? null;
+      return { carModelId: id, carLabel: id ? label.get(id) ?? null : null, alias: t?.classLabel ?? null };
     },
   };
 }
@@ -118,11 +121,11 @@ async function upsert(
 export async function saveRaceEvent(userId: string) {
   const s = await getRacerSettings();
   if (!s.trackSlug || !s.eventId) throw new Error("Pick a track and event first");
-  const { txs, car } = await carsNow();
+  const { txs, car, carOf } = await carsNow(userId, s.eventDate);
   const sched = await buildSchedule(s.trackSlug, s.eventId, txs.map((t) => t.number));
   const ranks = sheetRanks(sched.heatSheets);
   const runs = sched.mine.map((m) => ({ m, ...raceRun(s.eventId!, ranks, m) }));
-  const eff = await raceSetups(userId, s.trackSlug, runs.map((r) => ({ id: r.id, tx: r.m.tx, seq: r.seq })), s.eventDate);
+  const eff = await raceSetups(userId, s.trackSlug, runs.map((r) => ({ id: r.id, tx: r.m.tx, seq: r.seq })), s.eventDate, carOf);
   const refs = new Map(
     (await setupRefs(userId, [...new Set([...eff.values()].map((e) => e.setupId).filter((x): x is string => !!x))])).map((r) => [r.id, r]),
   );
@@ -169,7 +172,7 @@ export async function savePracticeDay(userId: string, date: string) {
   const s = await getRacerSettings();
   if (!s.trackSlug) throw new Error("Pick a track first");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Pick a practice day");
-  const { txs, car } = await carsNow();
+  const { txs, car, carOf } = await carsNow(userId, date);
   const mineTx = new Set(txs.map((t) => t.number));
   // Fresh copy (short cache) so the day's last runs are included
   const sessions = (await fetchPracticeSessions(s.trackSlug, date, true))
@@ -192,7 +195,7 @@ export async function savePracticeDay(userId: string, date: string) {
     );
 
   const pins = await pinsFor(userId, s.trackSlug, [...new Set(sessions.map((x) => x.transponder))]);
-  const eff = effectiveSetups(sessions.map((x) => ({ ...x, date })), pins);
+  const eff = effectiveSetups(sessions.map((x) => ({ ...x, date, car: carOf[x.transponder] ?? null })), pins);
   const refs = new Map(
     (await setupRefs(userId, [...new Set([...eff.values()].map((e) => e.setupId).filter((x): x is string => !!x))])).map((r) => [r.id, r]),
   );

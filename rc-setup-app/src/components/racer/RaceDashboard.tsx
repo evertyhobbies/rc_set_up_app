@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CarPicker, type ModelChoice } from "./CarPicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chime, notify } from "@/lib/alerts";
 import { estimateStarts, type MyRace, type Schedule } from "@/lib/raceSchedule";
@@ -86,12 +88,17 @@ export function RaceDashboard({
   eventId,
   txs,
   timers,
+  models,
+  eventDate,
 }: {
   trackSlug: string;
   eventId: string;
   txs: Tx[];
   timers: Timers;
+  models: ModelChoice[];
+  eventDate: string | null;
 }) {
+  const router = useRouter();
   const [data, setData] = useState<Schedule | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -99,7 +106,8 @@ export function RaceDashboard({
   const [notes, setNotes] = useState<RaceNotes | null>(null);
   const [panel, setPanel] = useState<{ kind: "setup" | "prep" | "feedback"; run: RunSession; t: Tx } | null>(null);
   const rightRef = useRef<HTMLDivElement>(null);
-  const today = new Date().toLocaleDateString("en-CA");
+  // Runs are dated on the event's day (the car a chip is in is looked up for that day)
+  const today = eventDate ?? new Date().toLocaleDateString("en-CA");
   const fire = useFired(eventId);
 
   const load = useCallback(async () => {
@@ -328,7 +336,12 @@ export function RaceDashboard({
                 notes={notes}
                 runOf={runOf}
                 date={today}
+                models={models}
                 onReload={loadNotes}
+                onCarChanged={async () => {
+                  router.refresh();
+                  await loadNotes();
+                }}
                 onOpen={(kind, r) => openPanel(kind, r, t)}
               />
             ))}
@@ -515,7 +528,9 @@ function TxCard({
   notes,
   runOf,
   date,
+  models,
   onReload,
+  onCarChanged,
   onOpen,
 }: {
   t: Tx;
@@ -527,7 +542,9 @@ function TxCard({
   notes: RaceNotes | null;
   runOf: (r: MyRace) => RunSession;
   date: string;
+  models: ModelChoice[];
   onReload: () => Promise<void> | void;
+  onCarChanged: () => Promise<void> | void;
   onOpen: (kind: "setup" | "prep" | "feedback", r: MyRace) => void;
 }) {
   const className = races[0]?.className;
@@ -544,7 +561,9 @@ function TxCard({
             {className && t.classLabel && className !== t.classLabel
               ? ` · ${className}`
               : ""}
-            {t.carLabel ? ` · ${t.carLabel}` : ""}
+          </div>
+          <div className="mt-1">
+            <CarPicker number={t.number} carModelId={t.carModelId} date={date} models={models} onChanged={onCarChanged} />
           </div>
         </div>
         {t.carModelId && (

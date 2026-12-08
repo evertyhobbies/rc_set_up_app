@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CarPicker, type ModelChoice } from "./CarPicker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LeaderRow } from "@/app/api/racer/practice/route";
 import { PracticeAnalysis } from "./PracticeAnalysis";
@@ -23,6 +24,7 @@ type DayData = {
   versions: Record<string, SetupRef[]>;
   prepped?: string[];
   feedback?: Record<string, number | null>;
+  cars?: Record<string, { id: string; label: string | null } | null>; // the car each chip was in that day
   fetchedAt: string;
 };
 
@@ -38,7 +40,7 @@ const best = (xs: (string | null)[]) =>
  * found by your transponders. Right side: live timing, a session's laps, and a
  * best-lap leaderboard for the classes you ran that day.
  */
-export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: Tx[] }) {
+export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlug: string; txs: Tx[]; models: ModelChoice[] }) {
   const [month, setMonth] = useState<string | null>(null);
   const [months, setMonths] = useState<PracticeMonth[]>([]);
   const [dates, setDates] = useState<PracticeDate[] | null>(null);
@@ -95,6 +97,14 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
     return () => clearInterval(t);
   }, [date, today, loadDay]);
 
+  // Each chip with the car it was in on the day shown
+  const txs = useMemo(
+    () =>
+      allTxs.map((t) =>
+        day?.cars && t.number in day.cars ? { ...t, carModelId: day.cars[t.number]?.id ?? null, carLabel: day.cars[t.number]?.label ?? null } : t,
+      ),
+    [allTxs, day],
+  );
   const selected = day?.sessions.find((s) => s.id === sel) ?? null;
   const myTx = useMemo(() => new Set(txs.map((t) => t.number)), [txs]);
 
@@ -167,6 +177,7 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
                 setupOf={day.setupOf ?? {}}
                 setups={day.setups ?? {}}
                 versions={(t.carModelId && day.versions?.[t.carModelId]) || []}
+                models={models}
                 onSetupChanged={loadDay}
                 prepped={day.prepped ?? []}
                 feedback={day.feedback ?? {}}
@@ -306,6 +317,7 @@ function TxPractice({
   setupOf,
   setups,
   versions,
+  models,
   onSetupChanged,
   onNewVersion,
   prepped,
@@ -322,6 +334,7 @@ function TxPractice({
   setupOf: Record<string, SessionSetup>;
   setups: Record<string, SetupRef>;
   versions: SetupRef[];
+  models: ModelChoice[];
   onSetupChanged: () => Promise<void> | void;
   onNewVersion: (s: PracticeSession) => void;
   prepped: string[];
@@ -348,7 +361,9 @@ function TxPractice({
           <div className="truncate text-xs text-ink-muted">
             <span className="font-mono">{t.number}</span>
             {cls && t.classLabel && cls !== t.classLabel ? ` · ${cls}` : ""}
-            {t.carLabel ? ` · ${t.carLabel}` : ""}
+          </div>
+          <div className="mt-1">
+            <CarPicker number={t.number} carModelId={t.carModelId} date={date} models={models} onChanged={onSetupChanged} />
           </div>
         </div>
         {t.carModelId && (
