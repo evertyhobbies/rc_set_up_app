@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { analyze, type Analysis, type ClassBest, type HistSession, type SessionMetrics } from "@/lib/practiceAnalysis";
+import { analyze, bySetup, type Analysis, type ClassBest, type HistSession, type SessionMetrics } from "@/lib/practiceAnalysis";
+import type { SetupChange, SetupRef } from "@/lib/practicePinTypes";
 import type { SyncProgress } from "@/lib/practiceSync";
 import { DayPicker, latestEvent } from "./DayPicker";
 
@@ -22,9 +23,13 @@ export function PracticeAnalysis({ txs }: { txs: Tx[] }) {
   const [sync, setSync] = useState<SyncProgress | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hist, setHist] = useState<{ sessions: HistSession[]; classBest: ClassBest; trackDays: { date: string; sessions: number }[] } | null>(
-    null,
-  );
+  const [hist, setHist] = useState<{
+    sessions: HistSession[];
+    classBest: ClassBest;
+    trackDays: { date: string; sessions: number }[];
+    setups?: Record<string, SetupRef>;
+    changes?: Record<string, SetupChange[]>;
+  } | null>(null);
   const run = useRef(0);
 
   const loadHistory = useCallback(async (t: string) => {
@@ -155,10 +160,11 @@ export function PracticeAnalysis({ txs }: { txs: Tx[] }) {
           {analysis.compare && <CompareBlock a={analysis} />}
           <TrendChart ss={analysis.sessions} />
           <ConsistencyChart ss={analysis.sessions} />
+          <SetupBlock a={analysis} hist={hist} />
           <DayTable a={analysis} />
           <p className="text-[11px] text-ink-muted">
             Clean-lap average leaves out each run&apos;s first lap and any lap 20%+ slower than that run&apos;s median (crashes, traffic, marshal
-            stops). Coming later: pin a setup version to each run to see which changes helped or hurt.
+            stops).
           </p>
         </>
       )}
@@ -436,5 +442,126 @@ function DayTable({ a }: { a: Analysis }) {
       </div>
       <p className="px-3 pb-2 pt-1 text-[11px] text-ink-muted">▲ better / ▼ worse than the practice day before.</p>
     </div>
+  );
+}
+
+const sgn = (n: number, digits = 3) => (Number.isFinite(n) ? `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(n).toFixed(digits)}` : "–");
+
+/** Which setup changes helped: results per setup version, what changed, and same-day before/after. */
+function SetupBlock({
+  a,
+  hist,
+}: {
+  a: Analysis;
+  hist: { sessions: HistSession[]; setups?: Record<string, SetupRef>; changes?: Record<string, SetupChange[]> };
+}) {
+  const setupOf = useMemo(() => Object.fromEntries(hist.sessions.map((x) => [x.id, x.setupId ?? null])), [hist]);
+  const { stats, sameDay } = useMemo(() => bySetup(a.sessions, setupOf), [a, setupOf]);
+  const refs = hist.setups ?? {};
+  const name = (id: string) => (refs[id] ? `v${refs[id].versionNo}` : "?");
+  const changesBetween = (x: string, y: string) => hist.changes?.[`${x}>${y}`];
+
+  return (
+    <section className="rounded-md border border-line bg-surface-1 p-3">
+      <h3 className="mb-1 text-sm font-medium text-ink-primary">Setup changes</h3>
+      {stats.length === 0 ? (
+        <p className="text-xs text-ink-muted">
+          Attach setup versions to your runs on the Dashboard (the Setup column beside each session) to see which changes helped.
+        </p>
+      ) : (
+        <>
+          <p className="mb-2 text-xs text-ink-muted">
+            Gap to class best compares fairly across days; same-day changes below are the cleanest test since grip didn&apos;t change.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted">
+                  <th className="py-1 font-normal">Setup</th>
+                  <th className="py-1 font-normal">Runs</th>
+                  <th className="py-1 font-normal">Best</th>
+                  <th className="py-1 font-normal">Top 5</th>
+                  <th className="py-1 font-normal">Clean avg</th>
+                  <th className="py-1 font-normal">Cons.</th>
+                  <th className="py-1 font-normal">Gap to best</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.map((st, i) => {
+                  const prev = stats[i - 1];
+                  const ch = prev ? changesBetween(prev.setupId, st.setupId) : undefined;
+                  const d = prev ? st.gap - prev.gap : NaN;
+                  return [
+                    <tr key={st.setupId} className="border-t border-line/60 font-mono">
+                      <td className="py-1.5 pr-2 font-sans">
+                        <span className="text-accent">{name(st.setupId)}</span>{" "}
+                        <span className="text-ink-secondary">{refs[st.setupId]?.name ?? ""}</span>
+                      </td>
+                      <td className="py-1.5 text-ink-secondary">{st.sessions}</td>
+                      <td className="py-1.5 text-ink-primary">{f3(st.best)}</td>
+                      <td className="py-1.5 text-ink-primary">{f3(st.top5)}</td>
+                      <td className="py-1.5 text-ink-secondary">{f3(st.cleanAvg)}</td>
+                      <td className="py-1.5 text-ink-secondary">{Number.isFinite(st.consistency) ? `${st.consistency.toFixed(1)}%` : "–"}</td>
+                      <td className="py-1.5 text-ink-primary">
+                        {Number.isFinite(st.gap) ? `+${st.gap.toFixed(3)}` : "–"}
+                        {prev && Number.isFinite(d) && (
+                          <span className={`ml-1.5 ${d < 0 ? "text-accent" : d > 0 ? "text-warn" : "text-ink-muted"}`}>{sgn(d)}</span>
+                        )}
+                      </td>
+                    </tr>,
+                    prev && (
+                      <tr key={`${st.setupId}-ch`}>
+                        <td colSpan={7} className="pb-2 text-[11px] text-ink-muted">
+                          {ch === undefined ? (
+                            <>Ran {name(prev.setupId)} again later.</>
+                          ) : ch.length === 0 ? (
+                            <>No values changed from {name(prev.setupId)}.</>
+                          ) : (
+                            <>
+                              Changed from {name(prev.setupId)}:{" "}
+                              {ch.slice(0, 8).map((c, k) => (
+                                <span key={k} className="mr-2 inline-block">
+                                  <span className="text-ink-secondary">{c.label}</span> {c.from} → <span className="text-ink-primary">{c.to}</span>
+                                </span>
+                              ))}
+                              {ch.length > 8 && <span>+{ch.length - 8} more</span>}
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ),
+                  ];
+                })}
+              </tbody>
+            </table>
+          </div>
+          {sameDay.length > 0 && (
+            <div className="mt-3 border-t border-line pt-2">
+              <div className="mb-1 text-[11px] uppercase tracking-wide text-ink-muted">Same-day changes</div>
+              <ul className="space-y-1.5 text-xs">
+                {sameDay.map((c, k) => {
+                  const dt = c.after.top5 - c.before.top5;
+                  const dc = c.after.consistency - c.before.consistency;
+                  return (
+                    <li key={k} className="text-ink-secondary">
+                      <span className="text-ink-muted">{fmtDate(c.date)}</span> · {name(c.from)} → <span className="text-accent">{name(c.to)}</span>: top-5{" "}
+                      <span className="font-mono">
+                        {f3(c.before.top5)} → {f3(c.after.top5)}
+                      </span>{" "}
+                      <span className={`font-mono ${dt < 0 ? "text-accent" : dt > 0 ? "text-warn" : ""}`}>({sgn(dt)}s)</span>, consistency{" "}
+                      <span className={`font-mono ${dc > 0 ? "text-accent" : dc < 0 ? "text-warn" : ""}`}>{sgn(dc, 1)}%</span>
+                      <span className="text-ink-muted">
+                        {" "}
+                        · {c.before.n} run{c.before.n === 1 ? "" : "s"} before, {c.after.n} after
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
