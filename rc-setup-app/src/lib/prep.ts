@@ -40,3 +40,27 @@ export function normalizePrep(v: unknown): Prep {
     notes: typeof o.notes === "string" ? o.notes.slice(0, 500) : "",
   };
 }
+
+const lanesText = (l: boolean[]) => {
+  const on = l.map((v, i) => (v ? i + 1 : 0)).filter(Boolean);
+  return on.length ? `lanes ${on.join(",")}` : null;
+};
+const glueText = (g: boolean[]) => {
+  const on = g.map((v, i) => (v ? i + 1 : 0)).filter(Boolean);
+  return on.length ? `${on.join(",")} mm` : null;
+};
+
+/** Short lines describing a prep, e.g. ["F Sweep D32 · R Sweep D32", "Yellow: F lanes 4,5 · R lanes 5", …]. */
+export function prepSummary(p: Prep): string[] {
+  const out: string[] = [];
+  const tires = [p.front.tire && `F ${p.front.tire.label.split(" · ")[0]}`, p.rear.tire && `R ${p.rear.tire.label.split(" · ")[0]}`].filter(Boolean);
+  if (tires.length) out.push(tires.join(" · "));
+  const lanes = [lanesText(p.front.lanes) && `F ${lanesText(p.front.lanes)}`, lanesText(p.rear.lanes) && `R ${lanesText(p.rear.lanes)}`].filter(Boolean);
+  if (p.sauce || lanes.length) out.push([p.sauce?.label.split(" · ")[0] ?? "Sauce", lanes.join(" · ")].filter(Boolean).join(": "));
+  const glue = [glueText(p.front.glue) && `F ${glueText(p.front.glue)}`, glueText(p.rear.glue) && `R ${glueText(p.rear.glue)}`].filter(Boolean);
+  if (glue.length) out.push(`Glue ${glue.join(" · ")}`);
+  const soak = [p.soakMin != null && `soak ${p.soakMin}m`, p.warmer && `warmers${p.warmMin != null ? ` ${p.warmMin}m` : ""}${p.warmTemp != null ? ` @ ${p.warmTemp}°F` : ""}`].filter(Boolean);
+  if (soak.length) out.push(soak.join(" · "));
+  if (p.notes) out.push(p.notes);
+  return out;
+}

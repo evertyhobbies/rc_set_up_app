@@ -470,3 +470,42 @@ export const practiceFeedback = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.sessionId], name: "practice_feedback_pk" })],
 );
+
+// Logbook: a saved, frozen copy of a race event or practice day (results, car, setup, prep, feedback per run),
+// so it stays intact after transponders move to other cars or the dashboard follows another event.
+export const logbookEvents = pgTable("logbook_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // race | practice
+  trackSlug: text("track_slug").notNull(),
+  trackName: text("track_name"),
+  eventId: text("event_id"), // LiveRC event id (race)
+  name: text("name").notNull(),
+  date: text("date").notNull(), // YYYY-MM-DD
+  notes: text("notes"),
+  summary: jsonb("summary").notNull().default({}),
+  savedAt: timestamp("saved_at").notNull().defaultNow(),
+});
+
+export const logbookRuns = pgTable("logbook_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  logbookEventId: uuid("logbook_event_id")
+    .notNull()
+    .references(() => logbookEvents.id, { onDelete: "cascade" }),
+  sessionId: text("session_id").notNull(),
+  transponder: text("transponder"),
+  carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
+  carLabel: text("car_label"),
+  className: text("class_name"),
+  label: text("label"),
+  at: text("at"),
+  seq: integer("seq"),
+  result: jsonb("result").notNull().default({}),
+  setupId: uuid("setup_id").references(() => setups.id, { onDelete: "set null" }),
+  setupLabel: text("setup_label"),
+  setupPinned: boolean("setup_pinned").notNull().default(false),
+  prep: jsonb("prep"),
+  feedback: jsonb("feedback"),
+});

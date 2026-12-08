@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chime, notify } from "@/lib/alerts";
 import { estimateStarts, type MyRace, type Schedule } from "@/lib/raceSchedule";
 import { HeatInfo } from "./HeatInfo";
+import { SaveToLogbook } from "./SaveToLogbook";
+import { raceRun, sheetRanks, shortRound } from "@/lib/raceRuns";
 import { FeedbackChip, PrepChip, SetupChip, SetupPicker } from "./PracticeDashboard";
 import { SetupDraft } from "./SetupDraft";
 import { PrepPanel } from "./PrepPanel";
@@ -46,8 +48,6 @@ const len = (s: number) =>
   `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const timeOfDay = (ms: number) =>
   new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const shortRound = (r: string) =>
-  r.replace(/Qualifier Round\s*/i, "Q").replace(/Main Events/i, "Mains");
 
 function useFired(eventId: string) {
   const key = `racer-fired:${eventId}`;
@@ -131,16 +131,12 @@ export function RaceDashboard({
 
   // Each race of mine as a run that setup / prep / feedback attach to. Running order (seq) comes from
   // the heat sheet's LiveRC id (later rounds get higher ids) and the race number.
-  const sheetRank = useMemo(
-    () => new Map([...(data?.heatSheets ?? [])].map((h) => h.id).sort((a, b) => Number(a) - Number(b)).map((id, i) => [id, i])),
-    [data?.heatSheets],
-  );
+  const sheetRank = useMemo(() => sheetRanks(data?.heatSheets ?? []), [data?.heatSheets]);
   const runOf = useCallback(
     (r: MyRace): RunSession => {
-      const [hs, rn] = r.key.split(":");
-      const label = `${shortRound(r.round)} · R${r.raceNo}`;
+      const { id, seq, label } = raceRun(eventId, sheetRank, r);
       return {
-        id: `r${eventId}-${hs}-${rn}-${r.tx}`,
+        id,
         transponder: r.tx,
         at: null,
         timeLabel: label,
@@ -152,7 +148,7 @@ export function RaceDashboard({
         fast: r.result?.fastLap ?? null,
         avg: null,
         eventId,
-        seq: (sheetRank.get(hs) ?? 0) * 100 + r.raceNo,
+        seq,
       };
     },
     [eventId, sheetRank],
@@ -336,6 +332,8 @@ export function RaceDashboard({
                 onOpen={(kind, r) => openPanel(kind, r, t)}
               />
             ))}
+
+            {data.mine.length > 0 && <SaveToLogbook kind="race" />}
 
             {est.paused && upcoming.length > 0 && (
               <p className="text-xs text-ink-muted">

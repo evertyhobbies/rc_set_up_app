@@ -7,6 +7,7 @@ import { PracticeAnalysis } from "./PracticeAnalysis";
 import { SetupDraft } from "./SetupDraft";
 import { PrepPanel } from "./PrepPanel";
 import { FeedbackPanel } from "./FeedbackPanel";
+import { SaveToLogbook } from "./SaveToLogbook";
 import { lapSeconds } from "@/lib/lapTime";
 import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
 import type { SessionSetup, SetupRef } from "@/lib/practicePinTypes";
@@ -193,6 +194,7 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
                 }}
               />
             ))}
+            {day.sessions.length > 0 && <SaveToLogbook kind="practice" date={day.date} />}
           </>
         )}
       </div>
