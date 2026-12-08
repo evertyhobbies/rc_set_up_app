@@ -426,7 +426,7 @@ function TxRow({ t, models, found, checking, hasEvent }: { t: Tx; models: Model[
               setActive(v);
               run(() => updateTransponder(t.id, { active: v }));
             }}
-            className="h-4 w-4 accent-[#58D6C4]"
+            className="h-4 w-4 accent-accent"
             aria-label={`Use ${t.number} for timing`}
           />
           <span className="min-w-0">

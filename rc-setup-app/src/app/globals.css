@@ -2,9 +2,44 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme colours as "r g b" channels (tailwind.config.ts reads them with an alpha). Dark is the default;
+   Settings → Display switches to light and sets the accent on <html>. */
+:root {
+  color-scheme: dark;
+  --surface-0: 11 13 10;
+  --surface-1: 20 23 15;
+  --surface-2: 28 32 22;
+  --line: 38 43 32;
+  --accent: 88 214 196;
+  --on-accent: 11 13 10;
+  --warn: 232 163 61;
+  --on-color: 11 13 10;
+  --field: 237 239 230;
+  --field-ink: 11 13 10;
+  --ink-primary: 237 239 230;
+  --ink-secondary: 139 144 128;
+  --ink-muted: 91 95 83;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --surface-0: 243 244 239;
+  --surface-1: 255 255 255;
+  --surface-2: 236 238 230;
+  --line: 216 219 208;
+  --accent: 14 138 122;
+  --on-accent: 255 255 255;
+  --warn: 181 101 10;
+  --on-color: 255 255 255;
+  --field: 228 231 220;
+  --field-ink: 22 24 15;
+  --ink-primary: 22 24 15;
+  --ink-secondary: 85 90 76;
+  --ink-muted: 128 133 118;
+}
+
 body {
-  background: #0b0d0a;
-  color: #edefe6;
+  background: rgb(var(--surface-0));
+  color: rgb(var(--ink-primary));
 }
 
 /* Imported PDF setup sheet: fields sit on the page image; sizes use container-width units */
@@ -25,8 +60,8 @@ body {
   border-radius: 0.15cqw;
 }
 .sheet-field:focus {
-  background: rgba(88, 214, 196, 0.25);
-  box-shadow: 0 0 0 0.12cqw #58d6c4;
+  background: rgb(var(--accent) / 0.25);
+  box-shadow: 0 0 0 0.12cqw rgb(var(--accent));
 }
 .sheet-field.filled {
   background: rgba(37, 99, 235, 0.03);

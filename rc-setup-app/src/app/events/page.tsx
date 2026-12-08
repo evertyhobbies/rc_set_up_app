@@ -56,7 +56,7 @@ export default async function EventsPage() {
               </div>
             </div>
             <div className="flex gap-2">
-              <Link href="/racer" className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface-0 hover:brightness-110">
+              <Link href="/racer" className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:brightness-110">
                 Open dashboard
               </Link>
               <Link href="/racer/settings" className="rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40">
@@ -98,7 +98,7 @@ export default async function EventsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium text-ink-primary">
                     <span
-                      className={`mr-2 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase ${e.kind === "race" ? "bg-warn/80 text-surface-0" : "border border-accent/40 text-accent"}`}
+                      className={`mr-2 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase ${e.kind === "race" ? "bg-warn/80 text-on-color" : "border border-accent/40 text-accent"}`}
                     >
                       {e.kind}
                     </span>

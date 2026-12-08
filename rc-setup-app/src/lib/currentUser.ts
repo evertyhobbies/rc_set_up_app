@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { carModels, cars, setupTemplates, setups, users } from "@/db/schema";
 import { auth } from "@/auth";
 
-export type CurrentUser = { id: string; role: string; name: string | null; email: string | null; image: string | null };
+export type CurrentUser = { id: string; role: string; name: string | null; email: string | null; image: string | null; prefs: unknown };
 
 export class NotSignedIn extends Error {
   constructor() {
@@ -13,7 +13,7 @@ export class NotSignedIn extends Error {
   }
 }
 
-const cols = { id: users.id, role: users.role, name: users.name, email: users.email, image: users.image };
+const cols = { id: users.id, role: users.role, name: users.name, email: users.email, image: users.image, prefs: users.prefs };
 
 /**
  * The signed-in racer (from the Google sign-in session). Every personal query

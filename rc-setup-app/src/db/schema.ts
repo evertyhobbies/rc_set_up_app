@@ -48,6 +48,7 @@ export const users = pgTable("users", {
   name: text("name"),
   image: text("image"),
   role: text("role").notNull().default("racer"), // "admin" | "racer" | "disabled"
+  prefs: jsonb("prefs").notNull().default({}), // display: { theme: "dark" | "light", accent } (lib/theme.ts)
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

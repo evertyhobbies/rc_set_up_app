@@ -24,7 +24,7 @@ export function BodyStyleSelect({
         })
       }
       style={{ opacity: isPending ? 0.6 : 1 }}
-      className="rounded-md bg-ink-primary px-2 py-1 font-mono text-xs text-surface-0 outline-none focus:ring-2 focus:ring-accent"
+      className="rounded-md bg-field px-2 py-1 font-mono text-xs text-field-ink outline-none focus:ring-2 focus:ring-accent"
     >
       {BODY_STYLE_OPTIONS.map((opt) => (
         <option key={opt.value} value={opt.value}>

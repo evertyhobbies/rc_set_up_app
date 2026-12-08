@@ -166,7 +166,7 @@ function Row({ group: g, values, onSave }: { group: Group; values: SheetValues; 
             <button
               key={w.id}
               onClick={() => onSave(w, on ? "" : w.exportValue ?? "Yes")}
-              className={`rounded px-2 py-0.5 font-mono text-xs ${on ? "bg-accent text-surface-0" : "border border-line text-ink-secondary"}`}
+              className={`rounded px-2 py-0.5 font-mono text-xs ${on ? "bg-accent text-on-accent" : "border border-line text-ink-secondary"}`}
             >
               {w.choiceLabel || w.exportValue}
             </button>
@@ -179,7 +179,7 @@ function Row({ group: g, values, onSave }: { group: Group; values: SheetValues; 
     control = (
       <button
         onClick={() => onSave(w0, on ? "" : w0.exportValue ?? "Yes")}
-        className={`rounded px-2.5 py-0.5 font-mono text-xs ${on ? "bg-accent text-surface-0" : "border border-line text-ink-muted"}`}
+        className={`rounded px-2.5 py-0.5 font-mono text-xs ${on ? "bg-accent text-on-accent" : "border border-line text-ink-muted"}`}
       >
         {on ? `✓ ${w0.choiceLabel ?? ""}`.trim() : w0.choiceLabel || "—"}
       </button>
@@ -189,7 +189,7 @@ function Row({ group: g, values, onSave }: { group: Group; values: SheetValues; 
       <select
         value={value}
         onChange={(e) => onSave(w0, e.target.value)}
-        className="rounded bg-ink-primary px-1.5 py-0.5 font-mono text-[14px] text-surface-0 outline-none focus:ring-2 focus:ring-accent"
+        className="rounded bg-field px-1.5 py-0.5 font-mono text-[14px] text-field-ink outline-none focus:ring-2 focus:ring-accent"
       >
         <option value="">—</option>
         {w0.options?.map((o) => (
@@ -208,7 +208,7 @@ function Row({ group: g, values, onSave }: { group: Group; values: SheetValues; 
           if (draft !== null && draft !== value) onSave(w0, draft);
           setDraft(null);
         }}
-        className="w-24 rounded bg-ink-primary px-1.5 py-0.5 text-right font-mono text-[14px] text-surface-0 outline-none placeholder:text-surface-0/40 focus:ring-2 focus:ring-accent"
+        className="w-24 rounded bg-field px-1.5 py-0.5 text-right font-mono text-[14px] text-field-ink outline-none placeholder:text-field-ink/40 focus:ring-2 focus:ring-accent"
       />
     );
   }

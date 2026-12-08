@@ -33,7 +33,7 @@ export function PageHeader({
 
 export const btn =
   "rounded-md px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40";
-export const btnPrimary = `${btn} bg-accent text-surface-0 hover:brightness-110`;
+export const btnPrimary = `${btn} bg-accent text-on-accent hover:brightness-110`;
 export const btnGhost = `${btn} border border-line bg-surface-1 text-ink-primary hover:border-accent/40`;
 export const btnDanger = `${btn} border border-red-900/60 text-red-300 hover:bg-red-950/40`;
 export const input =

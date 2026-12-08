@@ -5,6 +5,8 @@ import { ChevronRight, DatabaseIcon, FileIcon, TagIcon, UsersIcon } from "@/comp
 import { TimerSettings } from "@/components/racer/TimerSettings";
 import { Section } from "@/components/settings/Section";
 import { TimingSettingsCard } from "@/components/settings/TimingSettingsCard";
+import { DisplaySettings } from "@/components/settings/DisplaySettings";
+import { normalizePrefs } from "@/lib/theme";
 import { currentUser } from "@/lib/currentUser";
 import { getRacerSettings, listBrands, listTransponders, modelChoices } from "@/lib/racer";
 
@@ -58,6 +60,10 @@ export default async function SettingsPage() {
               </form>
             </div>
           )}
+        </Section>
+
+        <Section title="Display">
+          <DisplaySettings initial={normalizePrefs(me.prefs)} />
         </Section>
 
         <Section title="Timing & results">

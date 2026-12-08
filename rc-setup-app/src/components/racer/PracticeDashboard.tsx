@@ -419,7 +419,7 @@ function TxPractice({
                       }}
                       title={prepped.includes(s.id) ? "Tire prep saved: tap to view or change" : "Add tire prep for this run"}
                       className={`whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[11px] ${
-                        prepped.includes(s.id) ? "bg-warn/80 font-semibold text-surface-0" : "border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent"
+                        prepped.includes(s.id) ? "bg-warn/80 font-semibold text-on-color" : "border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent"
                       }`}
                     >
                       {prepped.includes(s.id) ? "prep" : "+ prep"}
@@ -637,7 +637,7 @@ export function SetupChip({
       className={`${base} ${
         info?.pinned
           ? info.changed
-            ? "bg-accent font-semibold text-surface-0"
+            ? "bg-accent font-semibold text-on-accent"
             : "border border-accent/60 text-accent"
           : "text-ink-muted hover:text-ink-secondary"
       } ${open ? "ring-1 ring-accent" : ""}`}
@@ -715,7 +715,7 @@ export function SetupPicker({
         <button
           disabled={busy}
           onClick={() => send({ setupId: choice || null })}
-          className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface-0 disabled:opacity-40"
+          className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-40"
         >
           Save
         </button>
@@ -744,7 +744,7 @@ export function FeedbackChip({ has, rating, onClick }: { has: boolean; rating: n
     );
   const color = rating === null ? "bg-ink-muted" : rating <= 3 ? "bg-red-400/80" : rating <= 6 ? "bg-warn/80" : rating <= 8 ? "bg-accent/80" : "bg-emerald-400/90";
   return (
-    <button onClick={onClick} title={rating === null ? "Feedback saved (not rated)" : `Rated ${rating}/10`} className={`${base} ${color} min-w-[2.25rem] font-semibold text-surface-0`}>
+    <button onClick={onClick} title={rating === null ? "Feedback saved (not rated)" : `Rated ${rating}/10`} className={`${base} ${color} min-w-[2.25rem] font-semibold text-on-color`}>
       {rating === null ? "✓" : `${rating}/10`}
     </button>
   );
@@ -756,7 +756,7 @@ export function PrepChip({ has, onClick }: { has: boolean; onClick: (e: React.Mo
       onClick={onClick}
       title={has ? "Tire prep saved: tap to view or change" : "Add tire prep"}
       className={`whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[11px] ${
-        has ? "bg-warn/80 font-semibold text-surface-0" : "border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent"
+        has ? "bg-warn/80 font-semibold text-on-color" : "border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent"
       }`}
     >
       {has ? "prep" : "+ prep"}

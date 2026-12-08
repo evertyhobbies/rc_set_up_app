@@ -67,7 +67,7 @@ export function CatalogList({
             <input className={input} value={site} onChange={(e) => setSite(e.target.value)} placeholder="Website (optional)" aria-label="Website" />
           </div>
         )}
-        <button type="submit" disabled={pending || !name.trim()} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-surface-0 disabled:opacity-40">
+        <button type="submit" disabled={pending || !name.trim()} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-40">
           Add {one}
         </button>
         <p className="w-full text-xs text-ink-muted">
@@ -172,7 +172,7 @@ function Row({
               <input className={input} value={site} onChange={(e) => setSite(e.target.value)} placeholder="Website" aria-label="Website" />
             </div>
           )}
-          <button type="submit" disabled={pending} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface-0">
+          <button type="submit" disabled={pending} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent">
             Save
           </button>
           <button

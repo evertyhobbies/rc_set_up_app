@@ -225,7 +225,7 @@ function Cell({
         : "items-end text-right";
   const name = `${field.label}${corner ? ` ${corner}` : ""}`;
   const box =
-    "w-full max-w-[96px] rounded bg-ink-primary px-1.5 py-0.5 font-mono text-[14px] text-surface-0 outline-none focus:ring-2 focus:ring-accent";
+    "w-full max-w-[96px] rounded bg-field px-1.5 py-0.5 font-mono text-[14px] text-field-ink outline-none focus:ring-2 focus:ring-accent";
 
   return (
     <div className={`flex min-w-0 flex-col gap-0.5 ${items}`}>

@@ -226,7 +226,7 @@ function PartForm({
         <div className="min-w-[12rem] flex-1">
           <input className={field} value={v.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Notes (optional)" aria-label="Notes" />
         </div>
-        <button type="submit" disabled={pending || !v.name.trim()} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-surface-0 disabled:opacity-40">
+        <button type="submit" disabled={pending || !v.name.trim()} className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-40">
           {pending ? "Saving…" : submitLabel}
         </button>
         {onCancel && (

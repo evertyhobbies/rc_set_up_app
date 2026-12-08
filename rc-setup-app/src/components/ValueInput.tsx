@@ -43,7 +43,7 @@ export function ValueInput({
         type="button"
         onClick={() => commit(on ? "" : onValue)}
         style={{ opacity: isPending ? 0.6 : 1 }}
-        className={`rounded px-2 py-0.5 font-mono text-[13px] ${on ? "bg-accent text-surface-0" : "border border-line text-ink-muted"}`}
+        className={`rounded px-2 py-0.5 font-mono text-[13px] ${on ? "bg-accent text-on-accent" : "border border-line text-ink-muted"}`}
       >
         {on ? "✓" : "—"}
       </button>
@@ -65,7 +65,7 @@ export function ValueInput({
     const valueTextClass = size === "sm" ? "text-base" : "text-2xl";
     const labelTextClass = size === "sm" ? "text-[11px]" : "text-[13px]";
     const blockPad = size === "sm" ? "px-1.5 py-0.5" : "px-2.5 py-1";
-    const stackedInputClass = `bg-ink-primary text-surface-0 text-center font-mono ${valueTextClass} rounded-md ${blockPad} outline-none focus:ring-2 focus:ring-accent placeholder:text-surface-0/40`;
+    const stackedInputClass = `bg-field text-field-ink text-center font-mono ${valueTextClass} rounded-md ${blockPad} outline-none focus:ring-2 focus:ring-accent placeholder:text-field-ink/40`;
 
     return (
       <div className="flex flex-col items-center gap-0.5">
@@ -74,7 +74,7 @@ export function ValueInput({
           <select
             value={value}
             onChange={(e) => commit(e.target.value)}
-            className={`bg-ink-primary text-surface-0 font-mono ${valueTextClass} rounded-md ${blockPad} outline-none focus:ring-2 focus:ring-accent text-center`}
+            className={`bg-field text-field-ink font-mono ${valueTextClass} rounded-md ${blockPad} outline-none focus:ring-2 focus:ring-accent text-center`}
           >
             <option value="">—</option>
             {(field.options ?? []).map((opt) => (
@@ -103,7 +103,7 @@ export function ValueInput({
   }
 
   const inputClass =
-    "w-20 bg-ink-primary text-surface-0 text-right font-mono text-[15px] rounded px-1.5 py-0.5 outline-none focus:ring-2 focus:ring-accent placeholder:text-surface-0/40";
+    "w-20 bg-field text-field-ink text-right font-mono text-[15px] rounded px-1.5 py-0.5 outline-none focus:ring-2 focus:ring-accent placeholder:text-field-ink/40";
 
   return (
     <div className="flex items-baseline justify-between py-1.5">
@@ -113,7 +113,7 @@ export function ValueInput({
           <select
             value={value}
             onChange={(e) => commit(e.target.value)}
-            className="bg-ink-primary text-surface-0 font-mono text-[15px] rounded px-1.5 py-0.5 outline-none focus:ring-2 focus:ring-accent"
+            className="bg-field text-field-ink font-mono text-[15px] rounded px-1.5 py-0.5 outline-none focus:ring-2 focus:ring-accent"
           >
             <option value="">—</option>
             {(field.options ?? []).map((opt) => (

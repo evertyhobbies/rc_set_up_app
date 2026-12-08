@@ -130,7 +130,7 @@ export function PrepPanel({
         <button onClick={onCancel} className="text-xs text-ink-muted hover:text-ink-secondary">
           Cancel
         </button>
-        <button disabled={busy || !data} onClick={() => send("POST")} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface-0 disabled:opacity-40">
+        <button disabled={busy || !data} onClick={() => send("POST")} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-40">
           {busy ? "Saving…" : "Save prep"}
         </button>
       </div>
@@ -205,7 +205,7 @@ export function PrepPanel({
                 />
               </label>
               <label className="flex items-end gap-2 pb-2 text-sm text-ink-primary">
-                <input type="checkbox" aria-label="Tire warmer used" checked={prep.warmer} onChange={(e) => setPrep({ ...prep, warmer: e.target.checked })} className="h-4 w-4 accent-[#58d6c4]" />
+                <input type="checkbox" aria-label="Tire warmer used" checked={prep.warmer} onChange={(e) => setPrep({ ...prep, warmer: e.target.checked })} className="h-4 w-4 accent-accent" />
                 Tire warmer
               </label>
               {prep.warmer && (
