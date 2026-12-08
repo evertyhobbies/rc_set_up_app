@@ -512,3 +512,20 @@ export const logbookRuns = pgTable("logbook_runs", {
   prep: jsonb("prep"),
   feedback: jsonb("feedback"),
 });
+
+// Your own name and notes for a car you run (catalog models are shared; this is per racer)
+export const carNicknames = pgTable(
+  "car_nicknames",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    carModelId: uuid("car_model_id")
+      .notNull()
+      .references(() => carModels.id, { onDelete: "cascade" }),
+    nickname: text("nickname"),
+    notes: text("notes"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.carModelId], name: "car_nicknames_pk" })],
+);

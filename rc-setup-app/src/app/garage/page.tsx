@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { sql } from "drizzle-orm";
-import { currentUserId } from "@/lib/currentUser";
+import { currentUser } from "@/lib/currentUser";
+import { canEditRow, listCatalog } from "@/lib/catalog";
+import { GarageCard } from "@/components/GarageCard";
 import { rows } from "@/lib/rows";
 
 export const dynamic = "force-dynamic";
@@ -17,13 +19,21 @@ type Car = {
   latest_date: string | null;
   files: number;
   transponders: { number: string; alias: string | null }[] | null;
+  model: string;
+  year: number | null;
+  owner_id: string | null;
+  nickname: string | null;
+  notes: string | null;
 };
 
 /** Your cars: the models you run (a master setup or a transponder linked), with their chips, setups and files. */
 export default async function GaragePage() {
-  const userId = await currentUserId();
+  const me = await currentUser();
+  const userId = me.id;
+  const [types, scales] = await Promise.all([listCatalog("types", me), listCatalog("scales", me)]);
   const cars = await rows<Car>(sql`
     SELECT m.id, m.manufacturer || ' ' || m.name AS name, m.manufacturer, m.car_class, m.scale, m.downloads_url,
+           coalesce(m.model_name, m.name) AS model, m.year, m.owner_id, n.nickname, n.notes,
            (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${userId} AND s.version_no IS NOT NULL) AS versions,
            (SELECT 'v' || s.version_no || ' · ' || s.name FROM setups s
              WHERE s.car_model_id = m.id AND s.user_id = ${userId} AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest,
@@ -33,6 +43,7 @@ export default async function GaragePage() {
            (SELECT json_agg(json_build_object('number', t.number, 'alias', t.class_label) ORDER BY t.sort_order)
               FROM transponders t WHERE t.car_model_id = m.id AND t.user_id = ${userId}) AS transponders
       FROM car_models m
+      LEFT JOIN car_nicknames n ON n.car_model_id = m.id AND n.user_id = ${userId}
      WHERE (m.owner_id IS NULL OR m.owner_id = ${userId})
        AND (EXISTS (SELECT 1 FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${userId})
             OR EXISTS (SELECT 1 FROM transponders t WHERE t.car_model_id = m.id AND t.user_id = ${userId}))
@@ -58,11 +69,25 @@ export default async function GaragePage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {cars.map((c) => (
-            <div key={c.id} className="flex flex-col rounded-xl border border-line bg-surface-1 p-5">
-              <div className="text-xs text-ink-muted">
-                {[c.car_class, c.scale].filter(Boolean).join(" · ")}
-              </div>
-              <h2 className="text-lg font-medium text-ink-primary">{c.name}</h2>
+            <GarageCard
+              key={c.id}
+              sub={[c.car_class, c.scale].filter(Boolean).join(" · ")}
+              title={
+                <>
+                  <h2 className="text-lg font-medium text-ink-primary">{c.nickname || c.name}</h2>
+                  {c.nickname && <div className="text-xs text-ink-secondary">{c.name}</div>}
+                </>
+              }
+              editor={{
+                model: { id: c.id, manufacturer: c.manufacturer, model: c.model, year: c.year, type: c.car_class, scale: c.scale, downloadsUrl: c.downloads_url },
+                nickname: c.nickname ?? "",
+                notes: c.notes ?? "",
+                canEditModel: canEditRow(me, c.owner_id),
+                types: types.map((t) => t.name),
+                scales: scales.map((t) => t.name),
+              }}
+            >
+              {c.notes && <p className="mt-2 whitespace-pre-line text-xs text-ink-secondary">{c.notes}</p>}
 
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {(c.transponders ?? []).map((t) => (
@@ -107,7 +132,7 @@ export default async function GaragePage() {
                   </a>
                 )}
               </div>
-            </div>
+            </GarageCard>
           ))}
         </div>
       )}
