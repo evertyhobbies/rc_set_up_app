@@ -318,3 +318,65 @@ function insights(
 
   return out;
 }
+
+export type SetupStats = {
+  setupId: string;
+  sessions: number;
+  laps: number;
+  best: number;
+  top5: number;
+  cleanAvg: number;
+  consistency: number;
+  mistakesPer: number;
+  gap: number; // average gap to the class best that day (fair across days with different grip)
+};
+export type SameDayChange = {
+  date: string;
+  from: string;
+  to: string;
+  before: { n: number; top5: number; cleanAvg: number; consistency: number };
+  after: { n: number; top5: number; cleanAvg: number; consistency: number };
+};
+
+/** Results grouped by the setup each session ran on, in the order the setups were first used. */
+export function bySetup(ss: SessionMetrics[], setupOf: Record<string, string | null | undefined>) {
+  const order: string[] = [];
+  const groups = new Map<string, SessionMetrics[]>();
+  for (const s of ss) {
+    const id = setupOf[s.id];
+    if (!id) continue;
+    if (!groups.has(id)) (order.push(id), groups.set(id, []));
+    groups.get(id)!.push(s);
+  }
+  const stats: SetupStats[] = order.map((id) => {
+    const g = groups.get(id)!;
+    return {
+      setupId: id,
+      sessions: g.length,
+      laps: g.reduce((n, x) => n + x.laps, 0),
+      best: min(g.map((x) => x.best)),
+      top5: mean(g.map((x) => x.top5)),
+      cleanAvg: mean(g.map((x) => x.cleanAvg)),
+      consistency: mean(g.map((x) => x.consistency)),
+      mistakesPer: mean(g.map((x) => x.mistakes)),
+      gap: mean(g.map((x) => x.gap)),
+    };
+  });
+
+  // Changes made between runs on the same day: the cleanest comparison (same track, same grip)
+  const sameDay: SameDayChange[] = [];
+  const dates = [...new Set(ss.map((s) => s.date))];
+  const pack = (g: SessionMetrics[]) => ({ n: g.length, top5: mean(g.map((x) => x.top5)), cleanAvg: mean(g.map((x) => x.cleanAvg)), consistency: mean(g.map((x) => x.consistency)) });
+  for (const d of dates) {
+    const day = ss.filter((s) => s.date === d && setupOf[s.id]);
+    for (let i = 1; i < day.length; i++) {
+      const a = setupOf[day[i - 1].id]!, b = setupOf[day[i].id]!;
+      if (a === b) continue;
+      const before = day.slice(0, i).filter((x) => setupOf[x.id] === a);
+      let j = i;
+      while (j < day.length && setupOf[day[j].id] === b) j++;
+      sameDay.push({ date: d, from: a, to: b, before: pack(before), after: pack(day.slice(i, j)) });
+    }
+  }
+  return { stats, sameDay };
+}

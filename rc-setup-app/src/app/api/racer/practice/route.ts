@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { lapSeconds } from "@/lib/lapTime";
 import { fetchPracticeSessions, type PracticeSession } from "@/lib/liverc";
 import { getRacerSettings, listTransponders } from "@/lib/racer";
+import { currentUserId } from "@/lib/currentUser";
+import { effectiveSetups, pinsFor, setupRefs, versionsByModel, type SessionSetup } from "@/lib/practicePins";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +39,17 @@ export async function GET(req: NextRequest) {
       return { className: cls, rows };
     });
 
-    return NextResponse.json({ date, total: all.length, sessions: mine, leaderboards, fetchedAt: new Date().toISOString() });
+    // Setup each of your sessions ran on (pinned, or carried over), and the versions you can pick from
+    const userId = await currentUserId();
+    const pins = await pinsFor(userId, s.trackSlug, [...mineTx]);
+    const eff = effectiveSetups(mine.map((m) => ({ ...m, date })), pins);
+    const setupOf: Record<string, SessionSetup> = Object.fromEntries(eff);
+    const modelIds = [...new Set(txs.map((t) => t.carModelId).filter((x): x is string => !!x))];
+    const versions = await versionsByModel(userId, modelIds);
+    const used = [...new Set([...eff.values()].map((x) => x.setupId).filter((x): x is string => !!x))];
+    const setups = Object.fromEntries((await setupRefs(userId, used)).map((r) => [r.id, r]));
+
+    return NextResponse.json({ date, total: all.length, sessions: mine, leaderboards, setupOf, setups, versions, fetchedAt: new Date().toISOString() });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't reach LiveRC" }, { status: 502 });
   }

@@ -6,9 +6,19 @@ import type { LeaderRow } from "@/app/api/racer/practice/route";
 import { PracticeAnalysis } from "./PracticeAnalysis";
 import { lapSeconds } from "@/lib/lapTime";
 import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
+import type { SessionSetup, SetupRef } from "@/lib/practicePinTypes";
 
 type Tx = { number: string; classLabel: string | null; carModelId: string | null; carLabel: string | null };
-type DayData = { date: string; total: number; sessions: PracticeSession[]; leaderboards: { className: string; rows: LeaderRow[] }[]; fetchedAt: string };
+type DayData = {
+  date: string;
+  total: number;
+  sessions: PracticeSession[];
+  leaderboards: { className: string; rows: LeaderRow[] }[];
+  setupOf: Record<string, SessionSetup>;
+  setups: Record<string, SetupRef>;
+  versions: Record<string, SetupRef[]>;
+  fetchedAt: string;
+};
 
 const localToday = () => {
   const d = new Date();
@@ -143,6 +153,11 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
                 t={t}
                 sessions={day.sessions.filter((s) => s.transponder === t.number)}
                 classBest={day.leaderboards}
+                date={day.date}
+                setupOf={day.setupOf ?? {}}
+                setups={day.setups ?? {}}
+                versions={(t.carModelId && day.versions?.[t.carModelId]) || []}
+                onSetupChanged={loadDay}
                 selected={sel}
                 onSelect={(id) => {
                   setSel(id);
@@ -206,15 +221,26 @@ function TxPractice({
   t,
   sessions,
   classBest,
+  date,
+  setupOf,
+  setups,
+  versions,
+  onSetupChanged,
   selected,
   onSelect,
 }: {
   t: Tx;
   sessions: PracticeSession[];
   classBest: { className: string; rows: LeaderRow[] }[];
+  date: string;
+  setupOf: Record<string, SessionSetup>;
+  setups: Record<string, SetupRef>;
+  versions: SetupRef[];
+  onSetupChanged: () => Promise<void> | void;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
+  const [picking, setPicking] = useState<string | null>(null);
   const myBest = best(sessions.map((s) => s.fast));
   const bestAvg = best(sessions.map((s) => s.avg));
   const laps = sessions.reduce((n, s) => n + s.laps, 0);
@@ -264,10 +290,11 @@ function TxPractice({
                 <th className="py-1 font-normal">Laps / length</th>
                 <th className="py-1 font-normal">Fast</th>
                 <th className="py-1 font-normal">Avg</th>
+                <th className="py-1 text-right font-normal">Setup</th>
               </tr>
             </thead>
             <tbody>
-              {sessions.map((s) => (
+              {sessions.map((s) => [
                 <tr
                   key={s.id}
                   onClick={() => onSelect(s.id)}
@@ -280,11 +307,43 @@ function TxPractice({
                   </td>
                   <td className={`py-1.5 font-mono text-xs ${s.fast === myBest ? "text-accent" : "text-ink-primary"}`}>{s.fast ?? "–"}</td>
                   <td className="py-1.5 font-mono text-xs text-ink-secondary">{s.avg ?? "–"}</td>
-                </tr>
-              ))}
+                  <td className="py-1.5 text-right">
+                    <SetupChip
+                      info={setupOf[s.id]}
+                      setup={setupOf[s.id]?.setupId ? setups[setupOf[s.id].setupId!] : undefined}
+                      open={picking === s.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPicking((p) => (p === s.id ? null : s.id));
+                      }}
+                    />
+                  </td>
+                </tr>,
+                picking === s.id && (
+                  <tr key={`${s.id}-pick`}>
+                    <td colSpan={5} className="pb-2">
+                      <SetupPicker
+                        t={t}
+                        session={s}
+                        date={date}
+                        info={setupOf[s.id]}
+                        setups={setups}
+                        versions={versions}
+                        onDone={async () => {
+                          await onSetupChanged();
+                          setPicking(null);
+                        }}
+                        onCancel={() => setPicking(null)}
+                      />
+                    </td>
+                  </tr>
+                ),
+              ])}
             </tbody>
           </table>
-          <p className="mt-1 text-[11px] text-ink-muted">Tap a session to see its laps.</p>
+          <p className="mt-1 text-[11px] text-ink-muted">
+            Tap a session to see its laps, or its setup to attach a version. Sessions keep the last attached setup until you change it.
+          </p>
         </>
       )}
     </div>
@@ -427,6 +486,137 @@ function Leaderboards({ boards, myTx }: { boards: { className: string; rows: Lea
           </table>
         </div>
       ))}
+    </div>
+  );
+}
+
+function SetupChip({
+  info,
+  setup,
+  open,
+  onClick,
+}: {
+  info: SessionSetup | undefined;
+  setup: SetupRef | undefined;
+  open: boolean;
+  onClick: (e: React.MouseEvent) => void;
+}) {
+  const base = "rounded px-1.5 py-0.5 font-mono text-[11px] transition-colors";
+  if (!setup)
+    return (
+      <button onClick={onClick} className={`${base} border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent ${open ? "border-accent text-accent" : ""}`}>
+        + setup
+      </button>
+    );
+  const title = `v${setup.versionNo} · ${setup.name}${info?.pinned ? (info.changed ? " (changed here)" : " (attached)") : " (carried over)"}`;
+  return (
+    <button
+      onClick={onClick}
+      title={title}
+      className={`${base} ${
+        info?.pinned
+          ? info.changed
+            ? "bg-accent font-semibold text-surface-0"
+            : "border border-accent/60 text-accent"
+          : "text-ink-muted hover:text-ink-secondary"
+      } ${open ? "ring-1 ring-accent" : ""}`}
+    >
+      v{setup.versionNo}
+      {!info?.pinned && " ↓"}
+    </button>
+  );
+}
+
+function SetupPicker({
+  t,
+  session,
+  date,
+  info,
+  setups,
+  versions,
+  onDone,
+  onCancel,
+}: {
+  t: Tx;
+  session: PracticeSession;
+  date: string;
+  info: SessionSetup | undefined;
+  setups: Record<string, SetupRef>;
+  versions: SetupRef[];
+  onDone: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const time = session.timeLabel.replace(/:\d{2}([ap]m)$/, "$1");
+  const [choice, setChoice] = useState<string>(info?.pinned ? info.setupId ?? "" : "");
+  const [name, setName] = useState(`Practice ${date.slice(5).replace("-", "/")} ${time}`);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const carried = !info?.pinned && info?.setupId ? setups[info.setupId] : null;
+
+  const send = async (body: Record<string, unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/racer/practice/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session, date, ...body }) });
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      await onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!t.carModelId)
+    return (
+      <div className="rounded-md border border-line bg-surface-2 p-2.5 text-xs text-ink-secondary">
+        Link a car to transponder {t.number} in <Link href="/settings" className="text-accent">Settings</Link> to attach its setup versions.
+      </div>
+    );
+
+  const field = "w-full rounded-md border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink-primary outline-none focus:border-accent";
+  return (
+    <div className="space-y-2.5 rounded-md border border-accent/40 bg-surface-2 p-2.5 text-sm" onClick={(e) => e.stopPropagation()}>
+      <div className="text-xs text-ink-secondary">
+        Setup for the <span className="text-ink-primary">{time}</span> run
+      </div>
+      <div className="flex gap-2">
+        <select aria-label="Setup version" className={field} value={choice} onChange={(e) => setChoice(e.target.value)}>
+          <option value="">{carried ? `No change (carry over v${carried.versionNo})` : "No setup attached"}</option>
+          {versions.map((v) => (
+            <option key={v.id} value={v.id}>
+              v{v.versionNo} · {v.name}
+            </option>
+          ))}
+        </select>
+        <button
+          disabled={busy}
+          onClick={() => send({ setupId: choice || null })}
+          className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-surface-0 disabled:opacity-40"
+        >
+          Save
+        </button>
+      </div>
+      <div className="border-t border-line pt-2.5">
+        <div className="mb-1 text-xs text-ink-secondary">
+          Changed something? Update the <Link href={`/models/${t.carModelId}`} className="text-accent">master setup</Link>, then save it as a new version for this run:
+        </div>
+        <div className="flex gap-2">
+          <input aria-label="New version name" className={field} value={name} onChange={(e) => setName(e.target.value)} />
+          <button
+            disabled={busy || !name.trim()}
+            onClick={() => send({ newVersion: name })}
+            className="shrink-0 rounded-md border border-accent/60 px-3 py-1.5 text-sm text-accent disabled:opacity-40"
+          >
+            {busy ? "Saving…" : "+ New version"}
+          </button>
+        </div>
+      </div>
+      {error && <p className="text-xs text-red-300">{error}</p>}
+      <button onClick={onCancel} className="text-xs text-ink-muted hover:text-ink-secondary">
+        Close
+      </button>
     </div>
   );
 }
