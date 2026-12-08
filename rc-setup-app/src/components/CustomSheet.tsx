@@ -40,7 +40,9 @@ export function CustomSheet({
   setupId,
   path = "",
   compare = null,
+  onValuesChange,
 }: {
+  onValuesChange?: (v: SheetValues) => void;
   mode: Mode;
   areas: CustomArea[];
   drawing: Drawing | null;
@@ -57,7 +59,9 @@ export function CustomSheet({
   const commit = (fieldId: string, corner: Wheel | null, value: string) => {
     const k = valueKey(fieldId, corner);
     if ((values[k] ?? "") === value) return;
-    setValues((v) => ({ ...v, [k]: value }));
+    const next = { ...values, [k]: value };
+    setValues(next);
+    onValuesChange?.(next);
     if (setupId) start(() => saveValue(setupId, fieldId, corner, value, path));
   };
 

@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LeaderRow } from "@/app/api/racer/practice/route";
 import { PracticeAnalysis } from "./PracticeAnalysis";
+import { SetupDraft } from "./SetupDraft";
 import { lapSeconds } from "@/lib/lapTime";
 import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
 import type { SessionSetup, SetupRef } from "@/lib/practicePinTypes";
@@ -40,7 +41,9 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
   const [day, setDay] = useState<DayData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const [tab, setTab] = useState<"live" | "laps" | "board" | "analysis">("live");
+  const [tab, setTab] = useState<"live" | "laps" | "board" | "analysis" | "setup">("live");
+  const [draft, setDraft] = useState<{ session: PracticeSession; carModelId: string } | null>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
   const today = localToday();
 
   // Practice days for the month (latest month by default)
@@ -158,6 +161,13 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
                 setups={day.setups ?? {}}
                 versions={(t.carModelId && day.versions?.[t.carModelId]) || []}
                 onSetupChanged={loadDay}
+                onNewVersion={(session) => {
+                  if (!t.carModelId) return;
+                  setDraft({ session, carModelId: t.carModelId });
+                  setTab("setup");
+                  // On phones the right side sits below the list
+                  if (window.innerWidth < 1024) setTimeout(() => rightRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+                }}
                 selected={sel}
                 onSelect={(id) => {
                   setSel(id);
@@ -170,7 +180,7 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
       </div>
 
       {/* Right side */}
-      <div className="flex min-h-[70vh] flex-col overflow-hidden rounded-md border border-line bg-surface-1 lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]">
+      <div ref={rightRef} className="flex min-h-[70vh] flex-col overflow-hidden rounded-md border border-line bg-surface-1 lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]">
         <div className="flex flex-wrap items-center gap-1 border-b border-line p-1">
           {(
             [
@@ -178,6 +188,7 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
               ["laps", "Session laps"],
               ["board", "Day leaderboard"],
               ["analysis", "Analysis"],
+              ...(draft ? ([["setup", "New setup"]] as const) : []),
             ] as const
           ).map(([k, label]) => (
             <button
@@ -205,6 +216,24 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
         </div>
         {tab === "live" ? (
           <iframe title="LiveRC live timing" src={`https://${trackSlug}.liverc.com/live/scoring/`} className="w-full flex-1 bg-white" />
+        ) : tab === "setup" && draft && day ? (
+          <SetupDraft
+            key={draft.session.id}
+            carModelId={draft.carModelId}
+            session={draft.session}
+            date={day.date}
+            baseSetupId={day.setupOf?.[draft.session.id]?.setupId ?? null}
+            versions={day.versions?.[draft.carModelId] ?? []}
+            onSaved={async () => {
+              await loadDay();
+              setDraft(null);
+              setTab("laps");
+            }}
+            onCancel={() => {
+              setDraft(null);
+              setTab("laps");
+            }}
+          />
         ) : tab === "analysis" ? (
           <PracticeAnalysis txs={txs} />
         ) : tab === "laps" ? (
@@ -226,6 +255,7 @@ function TxPractice({
   setups,
   versions,
   onSetupChanged,
+  onNewVersion,
   selected,
   onSelect,
 }: {
@@ -237,6 +267,7 @@ function TxPractice({
   setups: Record<string, SetupRef>;
   versions: SetupRef[];
   onSetupChanged: () => Promise<void> | void;
+  onNewVersion: (s: PracticeSession) => void;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -334,6 +365,10 @@ function TxPractice({
                           setPicking(null);
                         }}
                         onCancel={() => setPicking(null)}
+                        onNewVersion={() => {
+                          setPicking(null);
+                          onNewVersion(s);
+                        }}
                       />
                     </td>
                   </tr>
@@ -536,7 +571,9 @@ function SetupPicker({
   versions,
   onDone,
   onCancel,
+  onNewVersion,
 }: {
+  onNewVersion: () => void;
   t: Tx;
   session: PracticeSession;
   date: string;
@@ -548,7 +585,6 @@ function SetupPicker({
 }) {
   const time = session.timeLabel.replace(/:\d{2}([ap]m)$/, "$1");
   const [choice, setChoice] = useState<string>(info?.pinned ? info.setupId ?? "" : "");
-  const [name, setName] = useState(`Practice ${date.slice(5).replace("-", "/")} ${time}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const carried = !info?.pinned && info?.setupId ? setups[info.setupId] : null;
@@ -598,20 +634,11 @@ function SetupPicker({
           Save
         </button>
       </div>
-      <div className="border-t border-line pt-2.5">
-        <div className="mb-1 text-xs text-ink-secondary">
-          Changed something? Update the <Link href={`/models/${t.carModelId}`} className="text-accent">master setup</Link>, then save it as a new version for this run:
-        </div>
-        <div className="flex gap-2">
-          <input aria-label="New version name" className={field} value={name} onChange={(e) => setName(e.target.value)} />
-          <button
-            disabled={busy || !name.trim()}
-            onClick={() => send({ newVersion: name })}
-            className="shrink-0 rounded-md border border-accent/60 px-3 py-1.5 text-sm text-accent disabled:opacity-40"
-          >
-            {busy ? "Saving…" : "+ New version"}
-          </button>
-        </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
+        <span className="flex-1 text-xs text-ink-secondary">Changed something on the car for this run?</span>
+        <button onClick={onNewVersion} className="shrink-0 rounded-md border border-accent/60 px-3 py-1.5 text-sm text-accent">
+          + New version…
+        </button>
       </div>
       {error && <p className="text-xs text-red-300">{error}</p>}
       <button onClick={onCancel} className="text-xs text-ink-muted hover:text-ink-secondary">
