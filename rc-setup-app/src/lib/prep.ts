@@ -1,8 +1,8 @@
 // Tire prep for a practice run. Shared by server and client.
 
 export type PartPick = { id: string; label: string } | null; // label kept so it still reads if the part is deleted
-export type AxlePrep = { tire: PartPick; sauce: PartPick; lanes: boolean[]; glue: boolean[] }; // lanes: inside → outside; glue: 1mm → 5mm from the outside edge
-export type Prep = { front: AxlePrep; rear: AxlePrep; soakMin: number | null; warmer: boolean; warmMin: number | null; warmTemp: number | null; notes: string };
+export type AxlePrep = { tire: PartPick; lanes: boolean[]; glue: boolean[] }; // lanes: inside → outside; glue: 1mm → 5mm from the outside edge
+export type Prep = { sauce: PartPick; front: AxlePrep; rear: AxlePrep; soakMin: number | null; warmer: boolean; warmMin: number | null; warmTemp: number | null; notes: string };
 
 export const LANES = 5;
 export const GLUE_MM = 5;
@@ -17,17 +17,20 @@ const num = (v: unknown, max: number) => {
 };
 const axle = (v: unknown): AxlePrep => {
   const o = (v ?? {}) as Record<string, unknown>;
-  return { tire: pick(o.tire), sauce: pick(o.sauce), lanes: flags(LANES, o.lanes), glue: flags(GLUE_MM, o.glue) };
+  return { tire: pick(o.tire), lanes: flags(LANES, o.lanes), glue: flags(GLUE_MM, o.glue) };
 };
 
 export function emptyPrep(): Prep {
-  return { front: axle(null), rear: axle(null), soakMin: 10, warmer: false, warmMin: null, warmTemp: null, notes: "" };
+  return { sauce: null, front: axle(null), rear: axle(null), soakMin: 10, warmer: false, warmMin: null, warmTemp: null, notes: "" };
 }
 
 /** Clean anything stored or sent into a well-formed Prep. */
 export function normalizePrep(v: unknown): Prep {
   const o = (v ?? {}) as Record<string, unknown>;
+  // One sauce for both ends (older prep stored one per axle: use the front's, else the rear's)
+  const old = (k: string) => pick(((o[k] ?? {}) as Record<string, unknown>).sauce);
   return {
+    sauce: pick(o.sauce) ?? old("front") ?? old("rear"),
     front: axle(o.front),
     rear: axle(o.rear),
     soakMin: num(o.soakMin, 600),
