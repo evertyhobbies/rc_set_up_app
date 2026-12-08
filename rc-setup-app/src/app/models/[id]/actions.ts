@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { setups, setupValues } from "@/db/schema";
 import { currentUserId } from "@/lib/currentUser";
 import { copyValues, ensureMaster, saveVersion } from "@/lib/modelSetups";
+import { templateForModel } from "@/lib/templates";
 
 export async function saveVersionAction(
   carModelId: string,
@@ -27,7 +28,8 @@ export async function loadIntoMaster(carModelId: string, versionId: string) {
   if (!v) throw new Error("Version not found");
   const master = await ensureMaster(carModelId);
   await copyValues(v.id, master.id);
-  redirect(`/models/${carModelId}/setups/${master.id}?view=sheet`);
+  const t = await templateForModel(carModelId);
+  redirect(`/models/${carModelId}/setups/${master.id}?view=${t.custom ? "summary" : "sheet"}`);
 }
 
 export async function deleteVersion(carModelId: string, versionId: string) {
