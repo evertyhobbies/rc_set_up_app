@@ -46,10 +46,13 @@ export async function GET(req: NextRequest) {
   ]);
   const label = (p: (typeof myParts)[number]) => {
     const details = (p.details ?? {}) as Record<string, string>;
-    const d = (partKind(p.category)?.fields ?? []).map((f) => details[f.key]).filter(Boolean);
+    const d = (partKind(p.category)?.fields ?? []).filter((f) => !f.multiline).map((f) => details[f.key]).filter(Boolean);
     return [[p.brand, p.name].filter(Boolean).join(" "), ...d].join(" · ");
   };
-  const list = (c: string) => myParts.filter((p) => p.category === c).map((p) => ({ id: p.id, label: label(p) }));
+  const list = (c: string) =>
+    myParts
+      .filter((p) => p.category === c)
+      .map((p) => ({ id: p.id, label: label(p), usage: ((p.details ?? {}) as Record<string, string>).usage || null }));
   return NextResponse.json({
     prep: own ? normalizePrep(own.data) : null,
     previous: prev ? { prep: normalizePrep(prev.data), at: prev.at, date: prev.date } : null,

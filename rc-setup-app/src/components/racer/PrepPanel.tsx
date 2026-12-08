@@ -6,7 +6,7 @@ import type { PracticeSession } from "@/lib/liverc";
 import { emptyPrep, normalizePrep, type AxlePrep, type PartPick, type Prep } from "@/lib/prep";
 import { GlueBands, SauceLanes } from "./TirePrep";
 
-type Opt = { id: string; label: string };
+type Opt = { id: string; label: string; usage?: string | null };
 type Loaded = { prep: Prep | null; previous: { prep: Prep; at: string | null; date: string } | null; parts: { tires: Opt[]; sauce: Opt[] } };
 
 const timeOf = (at: string | null, date: string) => {
@@ -134,6 +134,15 @@ export function PrepPanel({
               {(["front", "rear"] as const).map((k) => (
                 <div key={k} className="space-y-2">
                   {partSelect(k === "front" ? "Front sauce" : "Rear sauce", prep[k].sauce, data.parts.sauce, (sauce) => setAxle(k, { sauce }))}
+                  {(() => {
+                    const usage = data.parts.sauce.find((o) => o.id === prep[k].sauce?.id)?.usage;
+                    return usage ? (
+                      <details className="rounded border-l-2 border-accent/40 bg-surface-2/50 px-2 py-1 text-xs text-ink-secondary">
+                        <summary className="cursor-pointer text-[11px] text-accent">Details &amp; when to use</summary>
+                        <p className="mt-1 whitespace-pre-line">{usage}</p>
+                      </details>
+                    ) : null;
+                  })()}
                   <div className="flex justify-center">
                     <SauceLanes label={k === "front" ? "Front" : "Rear"} value={prep[k].lanes} onChange={(lanes) => setAxle(k, { lanes })} />
                   </div>

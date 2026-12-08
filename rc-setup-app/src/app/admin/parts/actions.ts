@@ -19,6 +19,14 @@ export type PartInput = {
 };
 
 const clean = (s: unknown, max = 80) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+// Multi-line text: keep line breaks, tidy spaces and blank runs
+const cleanLong = (s: unknown) =>
+  String(s ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, 1500);
 
 async function usableModel(id: string | null) {
   if (!id || !isUuid(id)) return null;
@@ -34,7 +42,7 @@ async function normalize(category: string, p: PartInput) {
   if (!name) return { error: `Enter the ${kind.one}'s name` } as const;
   const details: Record<string, string> = {};
   for (const f of kind.fields) {
-    const v = clean(p.details?.[f.key], 60);
+    const v = f.multiline ? cleanLong(p.details?.[f.key]) : clean(p.details?.[f.key], 60);
     if (v) details[f.key] = v;
   }
   const qty = Math.max(0, Math.min(999, Math.round(Number(p.qty) || 0)));

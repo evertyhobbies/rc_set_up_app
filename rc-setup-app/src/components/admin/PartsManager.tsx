@@ -143,7 +143,7 @@ function PartForm({
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {kind.fields.map((f) => (
+        {kind.fields.filter((f) => !f.multiline).map((f) => (
           <div key={f.key} className={`w-full ${widths[f.width ?? "md"]}`}>
             {f.options ? (
               <select className={fieldAuto} value={v.details[f.key] ?? ""} onChange={(e) => setDetail(f.key, e.target.value)} aria-label={f.label}>
@@ -178,6 +178,21 @@ function PartForm({
           />
         </div>
       </div>
+      {kind.fields
+        .filter((f) => f.multiline)
+        .map((f) => (
+          <label key={f.key} className="block text-xs text-ink-secondary">
+            {f.label}
+            <textarea
+              className={`${field} mt-0.5 min-h-[84px] resize-y leading-snug`}
+              value={v.details[f.key] ?? ""}
+              onChange={(e) => setDetail(f.key, e.target.value.slice(0, 1500))}
+              placeholder={f.placeholder}
+              aria-label={f.label}
+              rows={3}
+            />
+          </label>
+        ))}
       <div className="flex flex-wrap gap-2">
         <div className="min-w-[12rem] flex-1">
           <input className={field} value={v.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Notes (optional)" aria-label="Notes" />
@@ -201,7 +216,10 @@ function PartRow({ p, kind, models, brands, car }: { p: Part; kind: PartKind; mo
   const [confirm, setConfirm] = useState(false);
   const [qty, setQty] = useState(p.qty);
   const [pending, start] = useTransition();
+  const long = kind.fields.filter((f) => f.multiline && p.details[f.key]);
+  const [more, setMore] = useState(false);
   const chips = kind.fields
+    .filter((f) => !f.multiline)
     .map((f) => p.details[f.key] && (f.suffix && /^[\d.]+$/.test(p.details[f.key]) ? p.details[f.key] + f.suffix : p.details[f.key]))
     .filter(Boolean);
   const stepper = "flex h-7 w-7 items-center justify-center rounded-md border border-line text-ink-secondary hover:text-ink-primary disabled:opacity-30";
@@ -247,6 +265,17 @@ function PartRow({ p, kind, models, brands, car }: { p: Part; kind: PartKind; mo
           {car && <span className="rounded border border-accent/40 px-1.5 py-0.5 text-accent">{car}</span>}
           {p.notes && <span className="truncate text-ink-muted">{p.notes}</span>}
         </div>
+        {long.map((f) => (
+          <div key={f.key} className="mt-1.5 rounded border-l-2 border-accent/40 pl-2 text-xs text-ink-secondary">
+            <span className="text-[10px] uppercase tracking-wide text-ink-muted">{f.label}</span>
+            <p className={`whitespace-pre-line ${more ? "" : "line-clamp-2"}`}>{p.details[f.key]}</p>
+            {(p.details[f.key].length > 140 || p.details[f.key].includes("\n")) && (
+              <button type="button" className="text-[11px] text-accent" onClick={() => setMore((m) => !m)}>
+                {more ? "Less" : "More"}
+              </button>
+            )}
+          </div>
+        ))}
       </div>
       <div className="flex items-center gap-1.5" title="Quantity">
         <button className={stepper} disabled={pending || qty <= 0} onClick={() => changeQty(qty - 1)} aria-label={`One fewer ${p.name}`}>
