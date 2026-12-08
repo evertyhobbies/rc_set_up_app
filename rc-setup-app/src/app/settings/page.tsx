@@ -6,8 +6,8 @@ import { TimerSettings } from "@/components/racer/TimerSettings";
 import { Section } from "@/components/settings/Section";
 import { TimingSettingsCard } from "@/components/settings/TimingSettingsCard";
 import { DisplaySettings } from "@/components/settings/DisplaySettings";
-import { normalizePrefs } from "@/lib/theme";
-import { currentUser } from "@/lib/currentUser";
+
+import { currentPrefs, currentUser } from "@/lib/currentUser";
 import { getRacerSettings, listBrands, listTransponders, modelChoices } from "@/lib/racer";
 
 export const dynamic = "force-dynamic";
@@ -63,7 +63,7 @@ export default async function SettingsPage() {
         </Section>
 
         <Section title="Display">
-          <DisplaySettings initial={normalizePrefs(me.prefs)} />
+          <DisplaySettings initial={await currentPrefs()} />
         </Section>
 
         <Section title="Timing & results">

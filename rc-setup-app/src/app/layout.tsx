@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { NavBar } from "@/components/NavBar";
-import { currentUser } from "@/lib/currentUser";
-import { accentVars, normalizePrefs } from "@/lib/theme";
+import { currentPrefs, currentUser } from "@/lib/currentUser";
+import { accentVars } from "@/lib/theme";
 import type { CSSProperties } from "react";
 
 const sans = IBM_Plex_Sans({
@@ -27,7 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Signed-out pages (login) render without the user
   const me = await currentUser().catch(() => null);
   // Your Display setting: background and accent, applied before anything paints
-  const prefs = normalizePrefs(me?.prefs);
+  const prefs = await currentPrefs();
   return (
     <html
       lang="en"

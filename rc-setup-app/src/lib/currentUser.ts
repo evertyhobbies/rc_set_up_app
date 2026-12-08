@@ -4,8 +4,9 @@ import { cache } from "react";
 import { db } from "@/db";
 import { carModels, cars, setupTemplates, setups, users } from "@/db/schema";
 import { auth } from "@/auth";
+import { DEFAULT_PREFS, normalizePrefs, type DisplayPrefs } from "./theme";
 
-export type CurrentUser = { id: string; role: string; name: string | null; email: string | null; image: string | null; prefs: unknown };
+export type CurrentUser = { id: string; role: string; name: string | null; email: string | null; image: string | null };
 
 export class NotSignedIn extends Error {
   constructor() {
@@ -13,7 +14,7 @@ export class NotSignedIn extends Error {
   }
 }
 
-const cols = { id: users.id, role: users.role, name: users.name, email: users.email, image: users.image, prefs: users.prefs };
+const cols = { id: users.id, role: users.role, name: users.name, email: users.email, image: users.image };
 
 /**
  * The signed-in racer (from the Google sign-in session). Every personal query
@@ -40,6 +41,17 @@ export const currentUser = cache(async (): Promise<CurrentUser> => {
   if (u) return u;
   const [created] = await db.insert(users).values({ name: "Owner", role: "admin" }).returning(cols);
   return created;
+});
+
+/** Your display preferences; the defaults if you're signed out or they can't be read (e.g. before migration 0019). */
+export const currentPrefs = cache(async (): Promise<DisplayPrefs> => {
+  try {
+    const me = await currentUser();
+    const [u] = await db.select({ prefs: users.prefs }).from(users).where(eq(users.id, me.id));
+    return normalizePrefs(u?.prefs);
+  } catch {
+    return DEFAULT_PREFS;
+  }
 });
 
 export async function currentUserId() {
