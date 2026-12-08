@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   const ids = races.map((r) => r.id);
 
   const [eff, preps, fb, versions] = await Promise.all([
-    raceSetups(userId, s.trackSlug, races),
+    raceSetups(userId, s.trackSlug, races, s.eventDate),
     ids.length
       ? db.select({ id: practicePreps.sessionId }).from(practicePreps).where(and(eq(practicePreps.userId, userId), inArray(practicePreps.sessionId, ids)))
       : [],

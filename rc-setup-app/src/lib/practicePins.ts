@@ -187,9 +187,14 @@ export async function ensureSessionRow(trackSlug: string, date: string, s: RunIn
 
 /**
  * Setup each race ran on: its own pin, else the last pinned earlier race in the event (running
- * order), else the setup of your latest practice run (so race day starts on what you practiced).
+ * order), else the setup of your latest practice run up to the event's day (so race day starts on what you practiced).
  */
-export async function raceSetups(userId: string, trackSlug: string, races: { id: string; tx: string; seq: number }[]) {
+export async function raceSetups(
+  userId: string,
+  trackSlug: string,
+  races: { id: string; tx: string; seq: number }[],
+  eventDate?: string | null, // only practice up to the event's day carries in
+) {
   const out = new Map<string, SessionSetup>();
   if (!races.length) return out;
   const txs = [...new Set(races.map((r) => r.tx))];
@@ -202,7 +207,8 @@ export async function raceSetups(userId: string, trackSlug: string, races: { id:
   ]);
   const pin = new Map(own.map((p) => [p.sessionId, p.setupId]));
   for (const tx of txs) {
-    const fromPractice = practice.filter((p) => p.transponder === tx).at(-1)?.setupId ?? null;
+    const cutoff = eventDate ? `${eventDate}T23:59:59` : null;
+    const fromPractice = practice.filter((p) => p.transponder === tx && (!cutoff || p.when <= cutoff)).at(-1)?.setupId ?? null;
     let prev = fromPractice;
     for (const r of races.filter((x) => x.tx === tx).sort((a, b) => a.seq - b.seq)) {
       const mine = pin.get(r.id);

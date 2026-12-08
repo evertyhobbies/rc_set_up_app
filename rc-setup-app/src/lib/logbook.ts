@@ -115,7 +115,7 @@ export async function saveRaceEvent(userId: string) {
   const sched = await buildSchedule(s.trackSlug, s.eventId, txs.map((t) => t.number));
   const ranks = sheetRanks(sched.heatSheets);
   const runs = sched.mine.map((m) => ({ m, ...raceRun(s.eventId!, ranks, m) }));
-  const eff = await raceSetups(userId, s.trackSlug, runs.map((r) => ({ id: r.id, tx: r.m.tx, seq: r.seq })));
+  const eff = await raceSetups(userId, s.trackSlug, runs.map((r) => ({ id: r.id, tx: r.m.tx, seq: r.seq })), s.eventDate);
   const refs = new Map(
     (await setupRefs(userId, [...new Set([...eff.values()].map((e) => e.setupId).filter((x): x is string => !!x))])).map((r) => [r.id, r]),
   );
