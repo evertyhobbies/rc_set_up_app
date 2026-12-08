@@ -2,6 +2,8 @@ import Link from "next/link";
 import { TouringChassis, TOURING_VIEWBOX } from "./outlines/TouringChassis";
 import { displayValue, type SheetValues } from "@/lib/sheetValues";
 import type { Zone } from "@/lib/summarySlots";
+import type { Drawing } from "@/lib/drawing";
+import { ModelDrawing } from "./ModelDrawing";
 
 export type SummaryItem = {
   zone: Zone;
@@ -37,11 +39,22 @@ function Value({ item, values, align = "center" }: { item: SummaryItem; values: 
 }
 
 /** Read-only summary: values from the PDF sheet placed around the chassis drawing. */
-export function SummaryView({ items, values, adminHref }: { items: SummaryItem[]; values: SheetValues; adminHref: string }) {
+export function SummaryView({
+  items,
+  values,
+  adminHref,
+  drawing = null,
+}: {
+  items: SummaryItem[];
+  values: SheetValues;
+  adminHref: string;
+  drawing?: Drawing | null;
+}) {
   const by = (z: Zone) => items.filter((i) => i.zone === z);
   const front = by("front"), rear = by("rear"), center = by("center");
-  const fa = (TOURING_VIEWBOX.frontAxleY / TOURING_VIEWBOX.height) * 100;
-  const ra = (TOURING_VIEWBOX.rearAxleY / TOURING_VIEWBOX.height) * 100;
+  const fa = drawing ? drawing.frontAxle * 100 : (TOURING_VIEWBOX.frontAxleY / TOURING_VIEWBOX.height) * 100;
+  const ra = drawing ? drawing.rearAxle * 100 : (TOURING_VIEWBOX.rearAxleY / TOURING_VIEWBOX.height) * 100;
+  const aspect = drawing ? `${drawing.width} / ${drawing.height}` : `${TOURING_VIEWBOX.width} / ${TOURING_VIEWBOX.height}`;
 
   if (!items.length) {
     return (
@@ -73,8 +86,8 @@ export function SummaryView({ items, values, adminHref }: { items: SummaryItem[]
       )}
       <div className="my-2 grid grid-cols-[64px_1fr_64px]">
         <Side top={by("FL")} bottom={by("RL")} align="start" />
-        <div style={{ aspectRatio: `${TOURING_VIEWBOX.width} / ${TOURING_VIEWBOX.height}` }}>
-          <TouringChassis className="h-full w-full" />
+        <div style={{ aspectRatio: aspect }}>
+          {drawing ? <ModelDrawing url={drawing.url} style={drawing.style} /> : <TouringChassis className="h-full w-full" />}
         </div>
         <Side top={by("FR")} bottom={by("RR")} align="end" />
       </div>
