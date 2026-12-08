@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LeaderRow } from "@/app/api/racer/practice/route";
 import { PracticeAnalysis } from "./PracticeAnalysis";
 import { SetupDraft } from "./SetupDraft";
+import { PrepPanel } from "./PrepPanel";
 import { lapSeconds } from "@/lib/lapTime";
 import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
 import type { SessionSetup, SetupRef } from "@/lib/practicePinTypes";
@@ -18,6 +19,7 @@ type DayData = {
   setupOf: Record<string, SessionSetup>;
   setups: Record<string, SetupRef>;
   versions: Record<string, SetupRef[]>;
+  prepped?: string[];
   fetchedAt: string;
 };
 
@@ -41,7 +43,8 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
   const [day, setDay] = useState<DayData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const [tab, setTab] = useState<"live" | "laps" | "board" | "analysis" | "setup">("live");
+  const [tab, setTab] = useState<"live" | "laps" | "board" | "analysis" | "setup" | "prep">("live");
+  const [prepFor, setPrepFor] = useState<PracticeSession | null>(null);
   const [draft, setDraft] = useState<{ session: PracticeSession; carModelId: string } | null>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   const today = localToday();
@@ -161,6 +164,12 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
                 setups={day.setups ?? {}}
                 versions={(t.carModelId && day.versions?.[t.carModelId]) || []}
                 onSetupChanged={loadDay}
+                prepped={day.prepped ?? []}
+                onPrep={(session) => {
+                  setPrepFor(session);
+                  setTab("prep");
+                  if (window.innerWidth < 1024) setTimeout(() => rightRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+                }}
                 onNewVersion={(session) => {
                   if (!t.carModelId) return;
                   setDraft({ session, carModelId: t.carModelId });
@@ -189,6 +198,7 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
               ["board", "Day leaderboard"],
               ["analysis", "Analysis"],
               ...(draft ? ([["setup", "New setup"]] as const) : []),
+              ...(prepFor ? ([["prep", "Prep"]] as const) : []),
             ] as const
           ).map(([k, label]) => (
             <button
@@ -216,6 +226,21 @@ export function PracticeDashboard({ trackSlug, txs }: { trackSlug: string; txs: 
         </div>
         {tab === "live" ? (
           <iframe title="LiveRC live timing" src={`https://${trackSlug}.liverc.com/live/scoring/`} className="w-full flex-1 bg-white" />
+        ) : tab === "prep" && prepFor && day ? (
+          <PrepPanel
+            key={prepFor.id}
+            session={prepFor}
+            date={day.date}
+            onSaved={async () => {
+              await loadDay();
+              setPrepFor(null);
+              setTab("laps");
+            }}
+            onCancel={() => {
+              setPrepFor(null);
+              setTab("laps");
+            }}
+          />
         ) : tab === "setup" && draft && day ? (
           <SetupDraft
             key={draft.session.id}
@@ -256,6 +281,8 @@ function TxPractice({
   versions,
   onSetupChanged,
   onNewVersion,
+  prepped,
+  onPrep,
   selected,
   onSelect,
 }: {
@@ -268,6 +295,8 @@ function TxPractice({
   versions: SetupRef[];
   onSetupChanged: () => Promise<void> | void;
   onNewVersion: (s: PracticeSession) => void;
+  prepped: string[];
+  onPrep: (s: PracticeSession) => void;
   selected: string | null;
   onSelect: (id: string) => void;
 }) {
@@ -322,6 +351,7 @@ function TxPractice({
                 <th className="py-1 font-normal">Fast</th>
                 <th className="py-1 font-normal">Avg</th>
                 <th className="py-1 text-right font-normal">Setup</th>
+                <th className="py-1 pl-1.5 text-right font-normal">Prep</th>
               </tr>
             </thead>
             <tbody>
@@ -349,10 +379,24 @@ function TxPractice({
                       }}
                     />
                   </td>
+                  <td className="py-1.5 pl-1.5 text-right">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onPrep(s);
+                      }}
+                      title={prepped.includes(s.id) ? "Tire prep saved: tap to view or change" : "Add tire prep for this run"}
+                      className={`rounded px-1.5 py-0.5 font-mono text-[11px] ${
+                        prepped.includes(s.id) ? "bg-warn/80 font-semibold text-surface-0" : "border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent"
+                      }`}
+                    >
+                      {prepped.includes(s.id) ? "prep" : "+ prep"}
+                    </button>
+                  </td>
                 </tr>,
                 picking === s.id && (
                   <tr key={`${s.id}-pick`}>
-                    <td colSpan={5} className="pb-2">
+                    <td colSpan={6} className="pb-2">
                       <SetupPicker
                         t={t}
                         session={s}
@@ -377,7 +421,7 @@ function TxPractice({
             </tbody>
           </table>
           <p className="mt-1 text-[11px] text-ink-muted">
-            Tap a session to see its laps, or its setup to attach a version. Sessions keep the last attached setup until you change it.
+            Tap a session to see its laps, its setup to attach a version, or prep to log tire prep. Sessions keep the last attached setup until you change it.
           </p>
         </>
       )}

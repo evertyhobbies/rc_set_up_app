@@ -433,3 +433,19 @@ export const modelDrawings = pgTable("model_drawings", {
   rearAxle: real("rear_axle").notNull().default(0.8),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// Tire prep for a practice run (tires, sauce lanes, sidewall glue, soak, warmers): see lib/prep.ts
+export const practicePreps = pgTable(
+  "practice_preps",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => practiceSessions.id, { onDelete: "cascade" }),
+    data: jsonb("data").notNull().default({}),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.sessionId], name: "practice_preps_pk" })],
+);

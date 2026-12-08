@@ -3,6 +3,9 @@ import { lapSeconds } from "@/lib/lapTime";
 import { fetchPracticeSessions, type PracticeSession } from "@/lib/liverc";
 import { getRacerSettings, listTransponders } from "@/lib/racer";
 import { currentUserId } from "@/lib/currentUser";
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { practicePreps } from "@/db/schema";
 import { effectiveSetups, pinsFor, setupRefs, versionsByModel, type SessionSetup } from "@/lib/practicePins";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +52,13 @@ export async function GET(req: NextRequest) {
     const used = [...new Set([...eff.values()].map((x) => x.setupId).filter((x): x is string => !!x))];
     const setups = Object.fromEntries((await setupRefs(userId, used)).map((r) => [r.id, r]));
 
-    return NextResponse.json({ date, total: all.length, sessions: mine, leaderboards, setupOf, setups, versions, fetchedAt: new Date().toISOString() });
+    const ids = mine.map((m) => m.id);
+    const preps = ids.length
+      ? await db.select({ id: practicePreps.sessionId }).from(practicePreps).where(and(eq(practicePreps.userId, userId), inArray(practicePreps.sessionId, ids)))
+      : [];
+    const prepped = preps.map((p) => p.id);
+
+    return NextResponse.json({ date, total: all.length, sessions: mine, leaderboards, setupOf, prepped, setups, versions, fetchedAt: new Date().toISOString() });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't reach LiveRC" }, { status: 502 });
   }
