@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { currentUserId } from "@/lib/currentUser";
 import { getRacerSettings } from "@/lib/racer";
 import { rows } from "@/lib/rows";
+import { listLogbook } from "@/lib/logbook";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export default async function EventsPage() {
          GROUP BY p.date ORDER BY p.date DESC LIMIT 60`)
     : [];
 
+  const logbook = await listLogbook(userId);
   const days = [...new Set([...versions.map((v) => v.day), ...practice.map((p) => p.day)])].sort().reverse();
 
   return (
@@ -68,6 +70,65 @@ export default async function EventsPage() {
           </p>
         )}
       </section>
+
+      <h2 className="mb-2 px-1 text-[11px] font-medium uppercase tracking-[0.12em] text-ink-muted">Logbook</h2>
+      {logbook.length === 0 ? (
+        <div className="mb-6 rounded-xl border border-dashed border-line p-6 text-center text-sm text-ink-secondary">
+          Nothing saved yet. After an event or a practice day, use <span className="text-ink-primary">Save to logbook</span> on the dashboard to keep its
+          results, cars, setups, prep and feedback.
+        </div>
+      ) : (
+        <div className="mb-6 overflow-hidden rounded-xl border border-line bg-surface-1">
+          {logbook.map((e) => {
+            const sm = e.summary as {
+              runs?: number;
+              cars?: string[];
+              bestFinish?: { pos: number; of: number; label: string } | null;
+              bestLap?: string | null;
+              avgRating?: number | null;
+            };
+            return (
+              <Link
+                key={e.id}
+                href={`/events/log/${e.id}`}
+                className="flex flex-col gap-1 border-b border-line px-5 py-3 last:border-0 hover:bg-surface-2/50 sm:flex-row sm:items-center sm:gap-4"
+              >
+                <div className="w-44 shrink-0 text-sm text-ink-secondary">{fmt(e.date)}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium text-ink-primary">
+                    <span
+                      className={`mr-2 rounded px-1.5 py-0.5 font-mono text-[10px] uppercase ${e.kind === "race" ? "bg-warn/80 text-surface-0" : "border border-accent/40 text-accent"}`}
+                    >
+                      {e.kind}
+                    </span>
+                    {e.name}
+                  </div>
+                  <div className="truncate text-xs text-ink-muted">
+                    {[e.trackName, sm.cars?.join(", "), `${sm.runs ?? 0} run${sm.runs === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-3 font-mono text-xs text-ink-secondary">
+                  {sm.bestFinish && (
+                    <span>
+                      best <span className="text-ink-primary">P{sm.bestFinish.pos}</span>/{sm.bestFinish.of}
+                    </span>
+                  )}
+                  {sm.bestLap && (
+                    <span>
+                      fast <span className="text-ink-primary">{sm.bestLap}</span>
+                    </span>
+                  )}
+                  {sm.avgRating != null && (
+                    <span>
+                      feel <span className="text-ink-primary">{sm.avgRating}</span>/10
+                    </span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       <h2 className="mb-2 px-1 text-[11px] font-medium uppercase tracking-[0.12em] text-ink-muted">Your days at the track</h2>
       {days.length === 0 ? (

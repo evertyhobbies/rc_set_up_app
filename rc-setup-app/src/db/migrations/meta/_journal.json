@@ -120,6 +120,13 @@
       "when": 1797080000000,
       "tag": "0016_race_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797140000000,
+      "tag": "0017_logbook",
+      "breakpoints": true
     }
   ]
 }
