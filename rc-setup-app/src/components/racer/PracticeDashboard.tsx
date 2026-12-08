@@ -11,7 +11,7 @@ import { lapSeconds } from "@/lib/lapTime";
 import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
 import type { SessionSetup, SetupRef } from "@/lib/practicePinTypes";
 
-type Tx = { number: string; classLabel: string | null; carModelId: string | null; carLabel: string | null };
+export type Tx = { number: string; classLabel: string | null; carModelId: string | null; carLabel: string | null };
 type DayData = {
   date: string;
   total: number;
@@ -609,7 +609,7 @@ function Leaderboards({ boards, myTx }: { boards: { className: string; rows: Lea
   );
 }
 
-function SetupChip({
+export function SetupChip({
   info,
   setup,
   open,
@@ -646,7 +646,7 @@ function SetupChip({
   );
 }
 
-function SetupPicker({
+export function SetupPicker({
   t,
   session,
   date,
@@ -732,7 +732,7 @@ function SetupPicker({
   );
 }
 
-function FeedbackChip({ has, rating, onClick }: { has: boolean; rating: number | null; onClick: (e: React.MouseEvent) => void }) {
+export function FeedbackChip({ has, rating, onClick }: { has: boolean; rating: number | null; onClick: (e: React.MouseEvent) => void }) {
   const base = "whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[11px]";
   if (!has)
     return (
@@ -744,6 +744,20 @@ function FeedbackChip({ has, rating, onClick }: { has: boolean; rating: number |
   return (
     <button onClick={onClick} title={rating === null ? "Feedback saved (not rated)" : `Rated ${rating}/10`} className={`${base} ${color} min-w-[2.25rem] font-semibold text-surface-0`}>
       {rating === null ? "✓" : `${rating}/10`}
+    </button>
+  );
+}
+
+export function PrepChip({ has, onClick }: { has: boolean; onClick: (e: React.MouseEvent) => void }) {
+  return (
+    <button
+      onClick={onClick}
+      title={has ? "Tire prep saved: tap to view or change" : "Add tire prep"}
+      className={`whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[11px] ${
+        has ? "bg-warn/80 font-semibold text-surface-0" : "border border-dashed border-line text-ink-muted hover:border-accent/50 hover:text-accent"
+      }`}
+    >
+      {has ? "prep" : "+ prep"}
     </button>
   );
 }

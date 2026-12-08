@@ -8,7 +8,7 @@ import { setupValues } from "@/db/schema";
 import { loadCustomAreas } from "@/lib/customSheet";
 import { AREA_INFO } from "@/lib/customAreas";
 import { templateForModel } from "@/lib/templates";
-import { ensureSessionRow, setupRefs } from "@/lib/practicePins";
+import { readRun, ensureSessionRow, setupRefs } from "@/lib/practicePins";
 import { getRacerSettings, myTransponder } from "@/lib/racer";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +24,9 @@ export async function POST(req: NextRequest) {
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const s = (b.session ?? {}) as Record<string, unknown>;
   const date = str(b.date, 10) ?? "";
-  const id = str(s.id, 40) ?? "";
-  if (!/^\d+$/.test(id) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return NextResponse.json({ error: "Bad session" }, { status: 400 });
+  const run = readRun(b.session);
+  const id = run?.id ?? "";
+  if (!run || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return NextResponse.json({ error: "Bad session" }, { status: 400 });
   const [settings, userId] = await Promise.all([getRacerSettings(), currentUserId()]);
   if (!settings.trackSlug) return NextResponse.json({ error: "Pick a track first" }, { status: 400 });
   const tx = await myTransponder(String(s.transponder ?? ""));
@@ -61,17 +62,7 @@ export async function POST(req: NextRequest) {
     setupId = ref.id;
   }
 
-  await ensureSessionRow(settings.trackSlug, date, {
-    id,
-    transponder: tx.number,
-    at: str(s.at, 19),
-    driver: str(s.driver) ?? "",
-    className: str(s.className) ?? "",
-    laps: Math.max(0, Math.round(Number(s.laps) || 0)),
-    length: str(s.length, 12),
-    fast: str(s.fast, 12),
-    avg: str(s.avg, 12),
-  });
+  await ensureSessionRow(settings.trackSlug, date, { ...run, transponder: tx.number });
   await db
     .insert(practicePins)
     .values({ userId, sessionId: id, setupId })

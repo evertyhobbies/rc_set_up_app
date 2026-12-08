@@ -5,6 +5,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { chime, notify } from "@/lib/alerts";
 import { estimateStarts, type MyRace, type Schedule } from "@/lib/raceSchedule";
 import { HeatInfo } from "./HeatInfo";
+import { FeedbackChip, PrepChip, SetupChip, SetupPicker } from "./PracticeDashboard";
+import { SetupDraft } from "./SetupDraft";
+import { PrepPanel } from "./PrepPanel";
+import { FeedbackPanel } from "./FeedbackPanel";
+import type { RunSession, SessionSetup, SetupRef } from "@/lib/practicePinTypes";
 import { Standings } from "./Standings";
 
 type Tx = {
@@ -12,6 +17,13 @@ type Tx = {
   classLabel: string | null;
   carModelId: string | null;
   carLabel: string | null;
+};
+type RaceNotes = {
+  setupOf: Record<string, SessionSetup>;
+  setups: Record<string, SetupRef>;
+  versions: Record<string, SetupRef[]>;
+  prepped: string[];
+  feedback: Record<string, number | null>;
 };
 type Timers = {
   turnaroundSec: number;
@@ -83,7 +95,11 @@ export function RaceDashboard({
   const [data, setData] = useState<Schedule | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [feed, setFeed] = useState<"scoring" | "live" | "heats" | "results">("scoring");
+  const [feed, setFeed] = useState<"scoring" | "live" | "heats" | "results" | "setup" | "prep" | "feedback">("scoring");
+  const [notes, setNotes] = useState<RaceNotes | null>(null);
+  const [panel, setPanel] = useState<{ kind: "setup" | "prep" | "feedback"; run: RunSession; t: Tx } | null>(null);
+  const rightRef = useRef<HTMLDivElement>(null);
+  const today = new Date().toLocaleDateString("en-CA");
   const fire = useFired(eventId);
 
   const load = useCallback(async () => {
@@ -112,6 +128,60 @@ export function RaceDashboard({
       document.removeEventListener("visibilitychange", vis);
     };
   }, [load]);
+
+  // Each race of mine as a run that setup / prep / feedback attach to. Running order (seq) comes from
+  // the heat sheet's LiveRC id (later rounds get higher ids) and the race number.
+  const sheetRank = useMemo(
+    () => new Map([...(data?.heatSheets ?? [])].map((h) => h.id).sort((a, b) => Number(a) - Number(b)).map((id, i) => [id, i])),
+    [data?.heatSheets],
+  );
+  const runOf = useCallback(
+    (r: MyRace): RunSession => {
+      const [hs, rn] = r.key.split(":");
+      const label = `${shortRound(r.round)} · R${r.raceNo}`;
+      return {
+        id: `r${eventId}-${hs}-${rn}-${r.tx}`,
+        transponder: r.tx,
+        at: null,
+        timeLabel: label,
+        label,
+        driver: r.driver,
+        className: r.className,
+        laps: 0,
+        length: null,
+        fast: r.result?.fastLap ?? null,
+        avg: null,
+        eventId,
+        seq: (sheetRank.get(hs) ?? 0) * 100 + r.raceNo,
+      };
+    },
+    [eventId, sheetRank],
+  );
+  const raceList = useMemo(() => (data?.mine ?? []).map((r) => ({ id: runOf(r).id, tx: r.tx, seq: runOf(r).seq })), [data?.mine, runOf]);
+  const raceKey = raceList.map((r) => r.id).join(",");
+  const loadNotes = useCallback(async () => {
+    if (!raceList.length) return setNotes(null);
+    try {
+      const r = await fetch("/api/racer/race-notes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ races: raceList }) });
+      const d = await r.json();
+      if (!d.error) setNotes(d);
+    } catch {
+      /* keep the last notes */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [raceKey]);
+  useEffect(() => {
+    loadNotes();
+  }, [loadNotes]);
+  const openPanel = (kind: "setup" | "prep" | "feedback", r: MyRace, t: Tx) => {
+    setPanel({ kind, run: runOf(r), t });
+    setFeed(kind);
+    if (window.innerWidth < 1024) setTimeout(() => rightRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+  };
+  const closePanel = () => {
+    setPanel(null);
+    setFeed("scoring");
+  };
 
   const est = useMemo(
     () => (data ? estimateStarts(data, timers.turnaroundSec, now) : null),
@@ -259,6 +329,11 @@ export function RaceDashboard({
                 now={now}
                 trackSlug={trackSlug}
                 nextKey={next?.key}
+                notes={notes}
+                runOf={runOf}
+                date={today}
+                onReload={loadNotes}
+                onOpen={(kind, r) => openPanel(kind, r, t)}
               />
             ))}
 
@@ -280,15 +355,21 @@ export function RaceDashboard({
       </div>
 
       {/* Right: LiveRC live feed */}
-      <div className="flex min-h-[70vh] flex-col overflow-hidden rounded-md border border-line bg-surface-1 lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]">
-        <div className="flex items-center gap-1 border-b border-line p-1">
-          {(["scoring", "live", "heats", "results"] as const).map((f) => (
+      <div ref={rightRef} className="flex min-h-[70vh] flex-col overflow-hidden rounded-md border border-line bg-surface-1 lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)]">
+        <div className="flex flex-wrap items-center gap-1 border-b border-line p-1">
+          {(["scoring", "live", "heats", "results", ...(panel ? [panel.kind] : [])] as const).map((f) => (
             <button
               key={f}
               onClick={() => setFeed(f)}
               className={`rounded px-3 py-1 text-sm ${feed === f ? "bg-surface-2 text-ink-primary" : "text-ink-secondary hover:text-ink-primary"}`}
             >
-              {f === "scoring"
+              {f === "setup"
+                ? "New setup"
+                : f === "prep"
+                  ? "Prep"
+                  : f === "feedback"
+                    ? "Feedback"
+                    : f === "scoring"
                 ? "Live timing"
                 : f === "live"
                   ? "Video + timing"
@@ -310,7 +391,24 @@ export function RaceDashboard({
             Open LiveRC ↗
           </a>
         </div>
-        {feed === "results" ? (
+        {panel && feed === panel.kind ? (
+          panel.kind === "setup" ? (
+            <SetupDraft
+              key={panel.run.id}
+              carModelId={panel.t.carModelId ?? ""}
+              session={panel.run}
+              date={today}
+              baseSetupId={notes?.setupOf[panel.run.id]?.setupId ?? null}
+              versions={(panel.t.carModelId && notes?.versions[panel.t.carModelId]) || []}
+              onSaved={async () => (await loadNotes(), closePanel())}
+              onCancel={closePanel}
+            />
+          ) : panel.kind === "prep" ? (
+            <PrepPanel key={panel.run.id} session={panel.run} date={today} onSaved={async () => (await loadNotes(), closePanel())} onCancel={closePanel} />
+          ) : (
+            <FeedbackPanel key={panel.run.id} session={panel.run} date={today} onSaved={async () => (await loadNotes(), closePanel())} onCancel={closePanel} />
+          )
+        ) : feed === "results" ? (
           <Standings trackSlug={trackSlug} rankings={data?.rankings ?? []} myNames={myNames} />
         ) : feed === "heats" ? (
           <HeatInfo
@@ -416,6 +514,11 @@ function TxCard({
   now,
   trackSlug,
   nextKey,
+  notes,
+  runOf,
+  date,
+  onReload,
+  onOpen,
 }: {
   t: Tx;
   races: MyRace[];
@@ -423,8 +526,14 @@ function TxCard({
   now: number;
   trackSlug: string;
   nextKey?: string;
+  notes: RaceNotes | null;
+  runOf: (r: MyRace) => RunSession;
+  date: string;
+  onReload: () => Promise<void> | void;
+  onOpen: (kind: "setup" | "prep" | "feedback", r: MyRace) => void;
 }) {
   const className = races[0]?.className;
+  const [picking, setPicking] = useState<string | null>(null);
   return (
     <div className="rounded-md border border-line bg-surface-1 p-3">
       <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -456,9 +565,9 @@ function TxCard({
           {races.map((r) => {
             const start = startOf(r);
             return (
-              <li
-                key={r.key}
-                className={`flex justify-between gap-2 py-1.5 ${r.state === "done" && r.result ? "flex-col" : "items-center"} ${r.key === nextKey ? "text-ink-primary" : ""}`}
+              <li key={r.key} className="py-1.5">
+              <div
+                className={`flex justify-between gap-2 ${r.state === "done" && r.result ? "flex-col" : "items-center"} ${r.key === nextKey ? "text-ink-primary" : ""}`}
               >
                 <span
                   className={
@@ -479,6 +588,46 @@ function TxCard({
                     {start !== null ? clock((start - now) / 1000) : "…"}
                   </span>
                 )}
+              </div>
+              {(() => {
+                const run = runOf(r);
+                const info = notes?.setupOf[run.id];
+                return (
+                  <>
+                    <div className="mt-1 flex justify-end gap-1.5">
+                      <SetupChip
+                        info={info}
+                        setup={info?.setupId ? notes?.setups[info.setupId] : undefined}
+                        open={picking === run.id}
+                        onClick={(e) => (e.stopPropagation(), setPicking((p) => (p === run.id ? null : run.id)))}
+                      />
+                      <PrepChip has={!!notes?.prepped.includes(run.id)} onClick={() => onOpen("prep", r)} />
+                      <FeedbackChip has={!!notes && run.id in notes.feedback} rating={notes?.feedback[run.id] ?? null} onClick={() => onOpen("feedback", r)} />
+                    </div>
+                    {picking === run.id && notes && (
+                      <div className="mt-2">
+                        <SetupPicker
+                          t={t}
+                          session={run}
+                          date={date}
+                          info={info}
+                          setups={notes.setups}
+                          versions={(t.carModelId && notes.versions[t.carModelId]) || []}
+                          onDone={async () => {
+                            await onReload();
+                            setPicking(null);
+                          }}
+                          onCancel={() => setPicking(null)}
+                          onNewVersion={() => {
+                            setPicking(null);
+                            onOpen("setup", r);
+                          }}
+                        />
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
               </li>
             );
           })}

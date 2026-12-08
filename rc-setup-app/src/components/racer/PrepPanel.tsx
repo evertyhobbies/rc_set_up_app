@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { PracticeSession } from "@/lib/liverc";
+import type { RunSession } from "@/lib/practicePinTypes";
 import { emptyPrep, normalizePrep, type AxlePrep, type PartPick, type Prep } from "@/lib/prep";
 import { GlueBands, SauceLanes } from "./TirePrep";
 
 type Opt = { id: string; label: string; usage?: string | null };
-type Loaded = { prep: Prep | null; previous: { prep: Prep; at: string | null; date: string } | null; parts: { tires: Opt[]; sauce: Opt[] } };
+type Loaded = { prep: Prep | null; previous: { prep: Prep; at: string | null; date: string; label?: string | null } | null; parts: { tires: Opt[]; sauce: Opt[] } };
 
-const timeOf = (at: string | null, date: string) => {
+const timeOf = (at: string | null, date: string, label?: string | null) => {
+  if (label) return label;
   if (!at) return date;
   const d = new Date(at);
   const t = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).toLowerCase().replace(" ", "");
@@ -23,7 +24,7 @@ export function PrepPanel({
   onSaved,
   onCancel,
 }: {
-  session: PracticeSession;
+  session: RunSession;
   date: string;
   onSaved: () => Promise<void> | void;
   onCancel: () => void;
@@ -37,7 +38,7 @@ export function PrepPanel({
 
   useEffect(() => {
     const ac = new AbortController();
-    fetch(`/api/racer/practice/prep?session=${session.id}&tx=${session.transponder}&at=${session.at ?? `${date}T00:00:00`}`, { signal: ac.signal, cache: "no-store" })
+    fetch(`/api/racer/practice/prep?session=${session.id}&tx=${session.transponder}&at=${session.at ?? `${date}T00:00:00`}${session.eventId ? `&event=${session.eventId}&seq=${session.seq ?? ""}` : ""}`, { signal: ac.signal, cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d.error) return setError(d.error);
@@ -100,11 +101,11 @@ export function PrepPanel({
             {!data
               ? "Loading…"
               : copied && data.previous
-                ? `Copied from ${timeOf(data.previous.at, date)}. Save to keep it.`
+                ? `Copied from ${timeOf(data.previous.at, date, data.previous.label)}. Save to keep it.`
                 : data.prep
                 ? "Saved prep for this run."
                 : data.previous
-                  ? `Filled in from ${timeOf(data.previous.at, date)}. Change what's different and save.`
+                  ? `Filled in from ${timeOf(data.previous.at, date, data.previous.label)}. Change what's different and save.`
                   : "No earlier prep to start from."}
           </div>
         </div>
@@ -115,7 +116,7 @@ export function PrepPanel({
               setPrep(normalizePrep(data.previous!.prep));
               setCopied(true);
             }}
-            title={`Fill this form with the prep from ${timeOf(data.previous.at, date)}`}
+            title={`Fill this form with the prep from ${timeOf(data.previous.at, date, data.previous.label)}`}
             className="rounded-md border border-accent/60 px-2.5 py-1.5 text-xs text-accent hover:bg-accent/10"
           >
             Copy previous

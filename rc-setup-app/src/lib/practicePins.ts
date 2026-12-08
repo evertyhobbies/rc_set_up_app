@@ -15,7 +15,7 @@ type Pin = { sessionId: string; setupId: string; transponder: string; when: stri
 const whenOf = (s: { at: string | null; date: string }) => s.at ?? `${s.date}T00:00:00`;
 
 /** Every pin of this racer on these transponders at a track, oldest first. */
-export async function pinsFor(userId: string, trackSlug: string, txs: string[]): Promise<Pin[]> {
+export async function pinsFor(userId: string, trackSlug: string, txs: string[], kind: "practice" | "race" = "practice"): Promise<Pin[]> {
   if (!txs.length) return [];
   const rows = await db
     .select({
@@ -27,7 +27,7 @@ export async function pinsFor(userId: string, trackSlug: string, txs: string[]):
     })
     .from(practicePins)
     .innerJoin(practiceSessions, eq(practiceSessions.id, practicePins.sessionId))
-    .where(and(eq(practicePins.userId, userId), eq(practiceSessions.trackSlug, trackSlug), inArray(practiceSessions.transponder, txs)));
+    .where(and(eq(practicePins.userId, userId), eq(practiceSessions.trackSlug, trackSlug), eq(practiceSessions.kind, kind), inArray(practiceSessions.transponder, txs)));
   return rows.map((r) => ({ sessionId: r.sessionId, setupId: r.setupId, transponder: r.transponder, when: whenOf(r) })).sort((a, b) => (a.when < b.when ? -1 : 1));
 }
 
@@ -111,12 +111,106 @@ export async function setupChanges(pairs: [string, string][]) {
   return out;
 }
 
-/** Store a session row so a pin can point at it (never overwrites what sync stored). */
-export async function ensureSessionRow(trackSlug: string, date: string, s: {
-  id: string; transponder: string; at: string | null; driver: string; className: string; laps: number; length: string | null; fast: string | null; avg: string | null;
-}) {
-  await db
-    .insert(practiceSessions)
-    .values({ id: s.id, trackSlug, transponder: s.transponder, date, at: s.at, driver: s.driver, className: s.className, laps: s.laps, length: s.length, fast: s.fast, avg: s.avg })
-    .onConflictDoNothing();
+/** A run (practice session or race) as the dashboards send it with a setup/prep/feedback save. */
+export type RunInput = {
+  id: string;
+  transponder: string;
+  at: string | null;
+  driver: string;
+  className: string;
+  laps: number;
+  length: string | null;
+  fast: string | null;
+  avg: string | null;
+  kind: "practice" | "race";
+  eventId: string | null;
+  seq: number | null;
+  label: string | null;
+};
+
+const s80 = (v: unknown, n = 80) => (typeof v === "string" ? v.slice(0, n) : null);
+
+/**
+ * Read a run from a request body. Practice ids are LiveRC's numeric session ids; race runs are
+ * "r<event>-<heat sheet>-<race>-<transponder>" and carry their event and running order.
+ */
+export function readRun(v: unknown): RunInput | null {
+  const s = (v ?? {}) as Record<string, unknown>;
+  const id = s80(s.id) ?? "";
+  const race = /^r[0-9A-Za-z-]{3,79}$/.test(id);
+  if (!race && !/^\d{1,20}$/.test(id)) return null;
+  const seq = Number(s.seq);
+  return {
+    id,
+    transponder: String(s.transponder ?? "").replace(/\D/g, "").slice(0, 20),
+    at: race ? null : s80(s.at, 19),
+    driver: s80(s.driver) ?? "",
+    className: s80(s.className) ?? "",
+    laps: Math.max(0, Math.round(Number(s.laps) || 0)),
+    length: s80(s.length, 12),
+    fast: s80(s.fast, 12),
+    avg: s80(s.avg, 12),
+    kind: race ? "race" : "practice",
+    eventId: race ? (s80(s.eventId, 20) ?? "").replace(/\D/g, "") || null : null,
+    seq: race && Number.isInteger(seq) && seq >= 0 && seq < 1000000 ? seq : null,
+    label: race ? s80(s.label, 60) : null,
+  };
+}
+
+/** Store a run's row so pins, prep and feedback can point at it (never overwrites what practice sync stored). */
+export async function ensureSessionRow(trackSlug: string, date: string, s: RunInput) {
+  const row = {
+    trackSlug,
+    transponder: s.transponder,
+    date,
+    at: s.at,
+    driver: s.driver,
+    className: s.className,
+    laps: s.laps,
+    length: s.length,
+    fast: s.fast,
+    avg: s.avg,
+    kind: s.kind,
+    eventId: s.eventId,
+    seq: s.seq,
+    label: s.label,
+  };
+  const q = db.insert(practiceSessions).values({ id: s.id, ...row });
+  if (s.kind === "race")
+    // Race results fill in after the race: keep them current
+    await q.onConflictDoUpdate({
+      target: practiceSessions.id,
+      set: { seq: s.seq, label: s.label, className: s.className, laps: s.laps, length: s.length, fast: s.fast, avg: s.avg },
+    });
+  else await q.onConflictDoNothing();
+}
+
+/**
+ * Setup each race ran on: its own pin, else the last pinned earlier race in the event (running
+ * order), else the setup of your latest practice run (so race day starts on what you practiced).
+ */
+export async function raceSetups(userId: string, trackSlug: string, races: { id: string; tx: string; seq: number }[]) {
+  const out = new Map<string, SessionSetup>();
+  if (!races.length) return out;
+  const txs = [...new Set(races.map((r) => r.tx))];
+  const [own, practice] = await Promise.all([
+    db
+      .select({ sessionId: practicePins.sessionId, setupId: practicePins.setupId })
+      .from(practicePins)
+      .where(and(eq(practicePins.userId, userId), inArray(practicePins.sessionId, races.map((r) => r.id)))),
+    pinsFor(userId, trackSlug, txs),
+  ]);
+  const pin = new Map(own.map((p) => [p.sessionId, p.setupId]));
+  for (const tx of txs) {
+    const fromPractice = practice.filter((p) => p.transponder === tx).at(-1)?.setupId ?? null;
+    let prev = fromPractice;
+    for (const r of races.filter((x) => x.tx === tx).sort((a, b) => a.seq - b.seq)) {
+      const mine = pin.get(r.id);
+      if (mine) {
+        out.set(r.id, { setupId: mine, pinned: true, changed: mine !== prev });
+        prev = mine;
+      } else out.set(r.id, { setupId: prev, pinned: false, changed: false });
+    }
+  }
+  return out;
 }
