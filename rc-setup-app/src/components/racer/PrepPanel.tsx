@@ -33,6 +33,7 @@ export function PrepPanel({
   const [prep, setPrep] = useState<Prep>(emptyPrep());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -98,13 +99,28 @@ export function PrepPanel({
           <div className="text-xs text-ink-muted">
             {!data
               ? "Loading…"
-              : data.prep
+              : copied && data.previous
+                ? `Copied from ${timeOf(data.previous.at, date)}. Save to keep it.`
+                : data.prep
                 ? "Saved prep for this run."
                 : data.previous
                   ? `Filled in from ${timeOf(data.previous.at, date)}. Change what's different and save.`
                   : "No earlier prep to start from."}
           </div>
         </div>
+        {data?.previous && (
+          <button
+            disabled={busy}
+            onClick={() => {
+              setPrep(normalizePrep(data.previous!.prep));
+              setCopied(true);
+            }}
+            title={`Fill this form with the prep from ${timeOf(data.previous.at, date)}`}
+            className="rounded-md border border-accent/60 px-2.5 py-1.5 text-xs text-accent hover:bg-accent/10"
+          >
+            Copy previous
+          </button>
+        )}
         {data?.prep && (
           <button disabled={busy} onClick={() => send("DELETE")} className="text-xs text-ink-muted hover:text-red-300">
             Clear
