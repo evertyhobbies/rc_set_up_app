@@ -30,7 +30,7 @@ export default async function EventsPage() {
         SELECT p.date AS day, count(*)::int AS runs, sum(p.laps)::int AS laps,
                (array_agg(p.fast ORDER BY CASE WHEN p.fast ~ '^[0-9]+(\.[0-9]+)?$' THEN p.fast::numeric END NULLS LAST))[1] AS best
           FROM practice_sessions p
-         WHERE p.track_slug = ${s.trackSlug}
+         WHERE p.track_slug = ${s.trackSlug} AND p.kind = 'practice'
            AND p.transponder IN (SELECT t.number FROM transponders t WHERE t.user_id = ${userId})
          GROUP BY p.date ORDER BY p.date DESC LIMIT 60`)
     : [];

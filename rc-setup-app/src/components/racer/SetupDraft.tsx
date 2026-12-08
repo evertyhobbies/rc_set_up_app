@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CustomSheet } from "@/components/CustomSheet";
 import type { CustomArea } from "@/lib/customAreas";
 import type { Drawing } from "@/lib/drawing";
-import type { PracticeSession } from "@/lib/liverc";
+import type { RunSession } from "@/lib/practicePinTypes";
 import type { SetupRef } from "@/lib/practicePinTypes";
 import type { SheetValues } from "@/lib/sheetValues";
 
@@ -25,7 +25,7 @@ export function SetupDraft({
   onCancel,
 }: {
   carModelId: string;
-  session: PracticeSession;
+  session: RunSession;
   date: string;
   baseSetupId: string | null;
   versions: SetupRef[];
@@ -36,7 +36,9 @@ export function SetupDraft({
   const [from, setFrom] = useState(baseSetupId ?? "");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [draft, setDraft] = useState<SheetValues>({});
-  const [name, setName] = useState(`Practice ${date.slice(5).replace("-", "/")} ${time}`);
+  const [name, setName] = useState(
+    session.label ? `${session.label} · ${date.slice(5).replace("-", "/")}` : `Practice ${date.slice(5).replace("-", "/")} ${time}`,
+  );
   const [updateMaster, setUpdateMaster] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

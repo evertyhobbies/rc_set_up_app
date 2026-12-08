@@ -378,6 +378,11 @@ export const practiceSessions = pgTable("practice_sessions", {
   length: text("length"),
   fast: text("fast"),
   avg: text("avg"),
+  // "race" rows are race-event heats/mains (id "r…"), kept so setup/prep/feedback can attach to them
+  kind: text("kind").notNull().default("practice"),
+  eventId: text("event_id"),
+  seq: integer("seq"), // running order within the event
+  label: text("label"), // e.g. "Q2 · R5"
   detail: jsonb("detail"), // PracticeDetail: stats + every lap
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

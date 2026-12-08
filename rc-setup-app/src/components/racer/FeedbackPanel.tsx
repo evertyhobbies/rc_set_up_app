@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BALANCE, FEEL, RATING_BANDS, balanceWords, emptyFeedback, normalizeFeedback, type Feedback, type Scale } from "@/lib/feedback";
-import type { PracticeSession } from "@/lib/liverc";
+import type { RunSession } from "@/lib/practicePinTypes";
 
 const BAND_COLOR = ["bg-red-400/80", "bg-warn/80", "bg-accent/80", "bg-emerald-400/90"];
 const bandOf = (n: number) => RATING_BANDS.findIndex((b) => n >= b.from && n <= b.to);
@@ -14,7 +14,7 @@ export function FeedbackPanel({
   onSaved,
   onCancel,
 }: {
-  session: PracticeSession;
+  session: RunSession;
   date: string;
   onSaved: () => Promise<void> | void;
   onCancel: () => void;

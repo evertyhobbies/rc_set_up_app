@@ -123,7 +123,7 @@ export async function syncStep(slug: string, txs: string[], monthsBack: number, 
     ? await db
         .select({ id: practiceSessions.id, date: practiceSessions.date })
         .from(practiceSessions)
-        .where(and(eq(practiceSessions.trackSlug, slug), inArray(practiceSessions.transponder, want), isNull(practiceSessions.detail)))
+        .where(and(eq(practiceSessions.trackSlug, slug), eq(practiceSessions.kind, "practice"), inArray(practiceSessions.transponder, want), isNull(practiceSessions.detail)))
         .orderBy(sql`${practiceSessions.date} desc`)
     : [];
   const detailJobs = pending.slice(0, Math.max(0, budget - used));
@@ -144,7 +144,7 @@ export async function syncStep(slug: string, txs: string[], monthsBack: number, 
     ? await db
         .select({ n: sql<number>`count(*)::int`, pend: sql<number>`count(*) filter (where ${practiceSessions.detail} is null)::int` })
         .from(practiceSessions)
-        .where(and(eq(practiceSessions.trackSlug, slug), inArray(practiceSessions.transponder, want)))
+        .where(and(eq(practiceSessions.trackSlug, slug), eq(practiceSessions.kind, "practice"), inArray(practiceSessions.transponder, want)))
     : [{ n: 0, pend: 0 }];
   const remainingWork = stale.length - monthJobs.length + (needs.length - dayJobs.length) + (pending.length - detailJobs.length);
   return {
@@ -164,7 +164,7 @@ export async function practiceHistory(slug: string, tx: string) {
   const sessions = await db
     .select()
     .from(practiceSessions)
-    .where(and(eq(practiceSessions.trackSlug, slug), eq(practiceSessions.transponder, tx)))
+    .where(and(eq(practiceSessions.trackSlug, slug), eq(practiceSessions.kind, "practice"), eq(practiceSessions.transponder, tx)))
     .orderBy(asc(practiceSessions.date), asc(practiceSessions.at));
   const dates = [...new Set(sessions.map((s) => s.date))];
   const days = dates.length
