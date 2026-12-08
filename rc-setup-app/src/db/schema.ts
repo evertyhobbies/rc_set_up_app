@@ -397,3 +397,22 @@ export const practicePins = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.sessionId], name: "practice_pins_pk" })],
 );
+
+// ---------------------------------------------------------------------------
+// My Parts: a racer's own motors, speed controllers, tires, tire sauce and bodies
+export const parts = pgTable("parts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  category: text("category").notNull(), // see lib/partKinds
+  brand: text("brand"),
+  name: text("name").notNull(),
+  details: jsonb("details").notNull().default({}), // category-specific fields (wind, compound, insert…)
+  qty: integer("qty").notNull().default(1),
+  carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
+  retired: boolean("retired").notNull().default(false),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});

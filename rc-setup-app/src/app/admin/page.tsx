@@ -31,6 +31,7 @@ export default async function AdminPage() {
       FROM car_models m
      WHERE ${me.role === "admin" ? sql`(m.owner_id IS NULL OR m.owner_id = ${me.id})` : sql`m.owner_id = ${me.id}`}
      ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST`);
+  const [myParts] = await rows<{ n: number }>(sql`SELECT coalesce(sum(qty), 0)::int AS n FROM parts WHERE user_id = ${me.id} AND NOT retired`);
   const [tx] = await rows<{ n: number; aliases: string | null }>(sql`
     SELECT count(*)::int AS n, string_agg(coalesce(class_label, number), ' · ' ORDER BY sort_order) AS aliases FROM transponders WHERE user_id = ${me.id}`);
 
@@ -47,6 +48,12 @@ export default async function AdminPage() {
           <div className="text-sm font-medium text-ink-primary">Transponders</div>
           <div className="truncate text-xs text-ink-secondary">
             {tx?.n ? `${tx.n} · ${tx.aliases}` : "Add your transponder numbers"}
+          </div>
+        </Link>
+        <Link href="/admin/parts" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
+          <div className="text-sm font-medium text-ink-primary">My Parts</div>
+          <div className="truncate text-xs text-ink-secondary">
+            {myParts?.n ? `${myParts.n} parts · motors, speed controllers, tires, sauce, bodies` : "Motors, speed controllers, tires, tire sauce, bodies"}
           </div>
         </Link>
         <Link href="/admin/catalog" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
