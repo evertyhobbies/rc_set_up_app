@@ -1,9 +1,10 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { carModels, summarySlots } from "@/db/schema";
+import { carModels, setupTemplates, sheetWidgets, summarySlots, templateFields, templateSections } from "@/db/schema";
+import type { GearingConfig } from "@/lib/gearing";
 import { canEditModel, canEditTemplate } from "@/lib/currentUser";
 import { ZONES, type Slot } from "@/lib/summarySlots";
 
@@ -32,5 +33,68 @@ export async function saveDownloadsUrl(carModelId: string, url: string, path: st
   if (trimmed && !/^https?:\/\/[^\s]+$/i.test(trimmed)) return { error: "Enter a full link starting with https://" };
   await db.update(carModels).set({ downloadsUrl: trimmed || null }).where(eq(carModels.id, carModelId));
   revalidatePath(path);
+  return { ok: true };
+}
+
+/**
+ * Gearing on the Summary. Pinion and spur use the sheet's own boxes when given (so the PDF and the Summary show
+ * the same value); otherwise, and for the internal ratio, a Gearing field is made on the template.
+ */
+export async function saveGearing(
+  templateId: string,
+  input: { show: boolean; pinionBox: string; spurBox: string; internalBox: string; internalDefault: string },
+  path: string,
+): Promise<{ ok?: boolean; error?: string }> {
+  if (!(await canEditTemplate(templateId))) return { error: "You can't change this sheet" };
+  if (!input.show) {
+    await db.update(setupTemplates).set({ gearing: null }).where(eq(setupTemplates.id, templateId));
+    revalidatePath(path);
+    revalidatePath("/garage", "layout");
+    return { ok: true };
+  }
+  const d = input.internalDefault.trim() ? Number(input.internalDefault.replace(",", ".")) : null;
+  if (d !== null && !(Number.isFinite(d) && d > 0 && d < 20)) return { error: "Internal ratio should be a number like 1.9" };
+
+
+  // The sheet box's field, if one was picked
+  const boxField = async (box: string) => {
+    if (!box) return null;
+    const [w] = await db
+      .select({ fieldId: sheetWidgets.fieldId })
+      .from(sheetWidgets)
+      .where(and(eq(sheetWidgets.templateId, templateId), eq(sheetWidgets.pdfField, box), isNotNull(sheetWidgets.fieldId)))
+      .limit(1);
+    return w?.fieldId ?? null;
+  };
+  // Or a field in the template's Gearing section
+  let sectionId: string | null = null;
+  const ownField = async (key: string, label: string, unit: string | null, sortOrder: number) => {
+    if (!sectionId) {
+      const [s] = await db
+        .select({ id: templateSections.id })
+        .from(templateSections)
+        .where(and(eq(templateSections.templateId, templateId), eq(templateSections.key, "gearing")));
+      sectionId =
+        s?.id ??
+        (await db.insert(templateSections).values({ templateId, key: "gearing", label: "Gearing", sortOrder: 90, source: "gearing" }).returning())[0].id;
+    }
+    const [f] = await db
+      .select({ id: templateFields.id })
+      .from(templateFields)
+      .where(and(eq(templateFields.sectionId, sectionId), eq(templateFields.key, key)));
+    if (f) return f.id;
+    const [n] = await db.insert(templateFields).values({ sectionId, key, label, unit, type: "number", scope: "car", sortOrder }).returning();
+    return n.id;
+  };
+
+  const gearing: GearingConfig = {
+    pinion: (await boxField(input.pinionBox)) ?? (await ownField("pinion", "Pinion", "T", 1)),
+    spur: (await boxField(input.spurBox)) ?? (await ownField("spur", "Spur", "T", 2)),
+    internal: (await boxField(input.internalBox)) ?? (await ownField("internal_ratio", "Internal ratio", null, 3)),
+    internalDefault: d,
+  };
+  await db.update(setupTemplates).set({ gearing }).where(eq(setupTemplates.id, templateId));
+  revalidatePath(path);
+  revalidatePath("/garage", "layout");
   return { ok: true };
 }

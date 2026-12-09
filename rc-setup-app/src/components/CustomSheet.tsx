@@ -21,6 +21,8 @@ import {
 import type { Drawing } from "@/lib/drawing";
 import { valueKey, type SheetValues } from "@/lib/sheetValues";
 import { ModelDrawing } from "./ModelDrawing";
+import { GearingBlock } from "./GearingBlock";
+import type { GearingConfig } from "@/lib/gearing";
 import { TouringChassis, TOURING_VIEWBOX } from "./outlines/TouringChassis";
 import { btnGhost, btnPrimary, input } from "./PageHeader";
 
@@ -41,8 +43,11 @@ export function CustomSheet({
   path = "",
   compare = null,
   onValuesChange,
+  gearing = null,
 }: {
   onValuesChange?: (v: SheetValues) => void;
+  /** Gearing block under the sheet (edit and view modes) */
+  gearing?: GearingConfig | null;
   mode: Mode;
   areas: CustomArea[];
   drawing: Drawing | null;
@@ -187,7 +192,15 @@ export function CustomSheet({
     </div>
   );
 
-  if (mode !== "build") return board;
+  if (mode !== "build")
+    return gearing ? (
+      <>
+        {board}
+        <GearingBlock config={gearing} values={values} editable={mode === "edit"} compare={compare} onCommit={(fieldId, v) => commit(fieldId, null, v)} />
+      </>
+    ) : (
+      board
+    );
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       {board}

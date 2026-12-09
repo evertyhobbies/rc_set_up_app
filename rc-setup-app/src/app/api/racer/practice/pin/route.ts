@@ -8,6 +8,7 @@ import { setupValues } from "@/db/schema";
 import { loadCustomAreas } from "@/lib/customSheet";
 import { wheelsOf } from "@/lib/customAreas";
 import { templateForModel } from "@/lib/templates";
+import { parseGearing } from "@/lib/gearing";
 import { readRun, ensureSessionRow, setupRefs } from "@/lib/practicePins";
 import { getRacerSettings, myTransponder } from "@/lib/racer";
 import { carsOnDate } from "@/lib/transponderCars";
@@ -87,6 +88,9 @@ async function sheetRows(carModelId: string, values: Record<string, unknown>) {
       const ws = wheelsOf(a.key, f.side);
       allowed.set(f.id, ws.length ? ws : [""]);
     }
+  // The Gearing block's values too
+  const g = parseGearing(template.gearing);
+  if (g) for (const id of [g.pinion, g.spur, g.internal]) allowed.set(id, [""]);
   const list: { fieldId: string; corner: Corner | null; value: string }[] = [];
   for (const [k, raw] of Object.entries(values).slice(0, 500)) {
     const [fieldId, corner = ""] = k.split("|");

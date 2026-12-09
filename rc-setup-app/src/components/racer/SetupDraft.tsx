@@ -3,13 +3,16 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CustomSheet } from "@/components/CustomSheet";
+import type { GearingConfig } from "@/lib/gearing";
 import type { CustomArea } from "@/lib/customAreas";
 import type { Drawing } from "@/lib/drawing";
 import type { RunSession } from "@/lib/practicePinTypes";
 import type { SetupRef } from "@/lib/practicePinTypes";
 import type { SheetValues } from "@/lib/sheetValues";
 
-type Sheet = { custom: true; areas: CustomArea[]; drawing: Drawing | null; values: SheetValues; base: { id: string; label: string } | null } | { custom: false };
+type Sheet =
+  | { custom: true; areas: CustomArea[]; drawing: Drawing | null; values: SheetValues; base: { id: string; label: string } | null; gearing?: GearingConfig | null }
+  | { custom: false };
 
 /**
  * New setup for a practice run: the car's sheet filled in from the setup the run started on.
@@ -163,6 +166,7 @@ export function SetupDraft({
             values={sheet.values}
             compare={{ label: baseShort, values: sheet.values }}
             onValuesChange={setDraft}
+            gearing={sheet.gearing ?? null}
           />
         </>
       )}
