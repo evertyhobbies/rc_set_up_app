@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { carModels, setupTemplates, sheetWidgets, summarySlots, templateFields, templateSections } from "@/db/schema";
 import type { GearingConfig } from "@/lib/gearing";
-import { BLOCK_KEYS, BLOCKS, parseBlocks, type BlockKey } from "@/lib/summaryBlocks";
+import { BLOCK_KEYS, BLOCKS, parseBlocks, parseBlocksOff, type BlockKey } from "@/lib/summaryBlocks";
 import { canEditModel, canEditTemplate } from "@/lib/currentUser";
 import { ZONES, type Slot } from "@/lib/summarySlots";
 
@@ -107,13 +107,17 @@ export async function saveGearing(
 export async function saveSummaryBlock(
   templateId: string,
   block: BlockKey,
-  input: { show: boolean; boxes: Record<string, string> },
+  input: { show: boolean; boxes: Record<string, string>; off?: string[] },
   path: string,
 ): Promise<{ ok?: boolean; error?: string }> {
   if (!(await canEditTemplate(templateId)) || !BLOCKS[block]) return { error: "You can't change this sheet" };
   const [t] = await db.select({ blocks: setupTemplates.blocks }).from(setupTemplates).where(eq(setupTemplates.id, templateId));
   const all = parseBlocks(t?.blocks);
-  if (!input.show) delete all[block];
+  const off = parseBlocksOff(t?.blocks);
+  if (!input.show) {
+    delete all[block];
+    delete off[block];
+  }
   else {
     const def = BLOCKS[block];
     const [s] = await db
@@ -155,8 +159,11 @@ export async function saveSummaryBlock(
         )[0].id;
     }
     all[block] = ids;
+    const hidden = (input.off ?? []).filter((k) => BLOCKS[block].fields.some((f) => f.key === k));
+    if (hidden.length >= BLOCKS[block].fields.length) return { error: "Keep at least one value on, or untick the whole block" };
+    off[block] = hidden;
   }
-  await db.update(setupTemplates).set({ blocks: all }).where(eq(setupTemplates.id, templateId));
+  await db.update(setupTemplates).set({ blocks: { ...all, _off: off } }).where(eq(setupTemplates.id, templateId));
   revalidatePath(path);
   revalidatePath("/garage", "layout");
   return { ok: true };

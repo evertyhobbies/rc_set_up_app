@@ -10,7 +10,7 @@ import { firstCarOn } from "@/lib/garage";
 import { parseGearing } from "@/lib/gearing";
 import { GearingSettings } from "@/components/GearingSettings";
 import { SummaryBlockSettings } from "@/components/SummaryBlockSettings";
-import { BLOCK_KEYS, parseBlocks } from "@/lib/summaryBlocks";
+import { BLOCK_KEYS, parseBlocks, parseBlocksOff } from "@/lib/summaryBlocks";
 import { suggestSlots, type Slot, type Zone } from "@/lib/summarySlots";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { SheetImporter } from "@/components/SheetImporter";
@@ -146,7 +146,7 @@ export default async function AdminModelPage({
                 path={path}
                 block={k}
                 boxes={template.custom ? [] : boxes.map((b) => ({ name: b.pdf_field, label: b.label }))}
-                initial={blockInitial(parseBlocks(template.blocks)[k], fieldBoxes)}
+                initial={blockInitial(parseBlocks(template.blocks)[k], fieldBoxes, parseBlocksOff(template.blocks)[k])}
               />
             </div>
           ))}
@@ -202,7 +202,7 @@ async function gearingInitial(templateId: string, raw: unknown) {
 }
 
 /** A summary block's starting form: shown or not, and the sheet box (if any) behind each value. */
-function blockInitial(ids: Record<string, string> | undefined, fieldBoxes: Map<string, string>) {
-  if (!ids) return { show: false, boxes: {} };
-  return { show: true, boxes: Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, fieldBoxes.get(id) ?? ""])) };
+function blockInitial(ids: Record<string, string> | undefined, fieldBoxes: Map<string, string>, off: string[] = []) {
+  if (!ids) return { show: false, boxes: {}, off: [] };
+  return { show: true, boxes: Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, fieldBoxes.get(id) ?? ""])), off };
 }

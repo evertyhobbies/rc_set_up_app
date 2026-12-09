@@ -167,6 +167,7 @@ export function SetupDraft({
             compare={{ label: baseShort, values: sheet.values }}
             onValuesChange={setDraft}
             extras={sheet.extras ?? null}
+            stackExtras
           />
         </>
       )}

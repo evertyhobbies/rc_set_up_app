@@ -172,10 +172,31 @@ export function parseBlocks(v: unknown): BlocksConfig {
   return out;
 }
 
-/** Everything the Summary shows under the drawing besides the sheet itself. */
+/** Values switched off in a shown block, by block (stored in the same json under "_off"). */
+export type BlocksOff = Partial<Record<BlockKey, string[]>>;
+
+export function parseBlocksOff(v: unknown): BlocksOff {
+  const raw =
+    v && typeof v === "object" ? (v as Record<string, unknown>)._off : null;
+  const out: BlocksOff = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const k of BLOCK_KEYS) {
+    const list = (raw as Record<string, unknown>)[k];
+    if (Array.isArray(list))
+      out[k] = list.filter(
+        (x): x is string =>
+          typeof x === "string" && BLOCKS[k].fields.some((f) => f.key === x),
+      );
+  }
+  return out;
+}
+
+/** Everything the Summary shows next to the drawing besides the sheet itself. */
 export type SummaryExtras = {
   gearing: GearingConfig | null;
   blocks: BlocksConfig;
+  /** Values switched off within shown blocks */
+  off: BlocksOff;
   /** My Parts names by category, for the part pickers */
   parts: Record<string, string[]>;
   /** The garage car's motor, ESC and body, shown when a setup leaves them blank */
@@ -190,3 +211,8 @@ export function extraFieldIds(x: Pick<SummaryExtras, "gearing" | "blocks">) {
   for (const m of Object.values(x.blocks)) if (m) ids.push(...Object.values(m));
   return ids;
 }
+
+/** Whether any extra block is switched on. */
+export const hasExtras = (
+  x: Pick<SummaryExtras, "gearing" | "blocks"> | null | undefined,
+) => !!x && (!!x.gearing || Object.keys(x.blocks).length > 0);

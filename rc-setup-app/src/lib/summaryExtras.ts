@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { parseGearing } from "./gearing";
 import { rows } from "./rows";
-import { BLOCKS, parseBlocks, type SummaryExtras } from "./summaryBlocks";
+import { BLOCKS, parseBlocks, parseBlocksOff, type SummaryExtras } from "./summaryBlocks";
 
 /** Gearing and the Electronics/Tires/Body blocks for a template, with the racer's parts and car defaults. */
 export async function loadExtras(
@@ -49,6 +49,7 @@ export async function loadExtras(
   return {
     gearing: parseGearing(template.gearing),
     blocks,
+    off: parseBlocksOff(template.blocks),
     parts: byCat,
     carDefaults: {
       ...(c?.motor ? { motor: c.motor } : {}),
