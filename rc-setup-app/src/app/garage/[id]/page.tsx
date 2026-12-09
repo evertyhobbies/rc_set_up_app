@@ -225,6 +225,8 @@ export default async function CarPage({
             title: f.title,
             filename: f.filename,
             size: f.size,
+            url: f.url,
+            hasFile: !!f.pathname,
             createdAt: f.createdAt.toISOString(),
           }))}
         />
