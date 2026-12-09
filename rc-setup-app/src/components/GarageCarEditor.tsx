@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { resizeImage, type ResizedImage } from "@/lib/resizeImage";
+import { PhotoCropper } from "./PhotoCropper";
 import {
   createGarageCar,
   deleteGarageCar,
@@ -53,18 +54,27 @@ export function GarageCarEditor({
   );
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  // undefined = unchanged, null = remove, else the new (already resized) photo
-  const [photo, setPhoto] = useState<ResizedImage | null | undefined>(
-    undefined,
-  );
+  // undefined = unchanged, null = remove, else the new crop (and the new full photo, when one was picked)
+  const [photo, setPhoto] = useState<
+    { crop: ResizedImage; original: ResizedImage | null } | null | undefined
+  >(undefined);
   const [photoBusy, setPhotoBusy] = useState(false);
+  // Cropping: the photo being framed, and the full photo to keep with it (null = keep the saved one)
+  const [cropping, setCropping] = useState<{
+    src: string;
+    original: ResizedImage | null;
+  } | null>(null);
   const shownPhoto = photo
-    ? photo.dataUrl
+    ? photo.crop.dataUrl
     : photo === null
       ? null
       : car?.photoV
         ? `/api/garage/${car.id}/photo?v=${car.photoV}`
         : null;
+  const savedOriginal =
+    photo === undefined && car?.photoV
+      ? `/api/garage/${car.id}/photo?original=1&v=${car.photoV}`
+      : null;
   const [pending, start] = useTransition();
   const locked = !!car && car.versions > 0;
   const set = (patch: Partial<CarInput>) => setF({ ...f, ...patch });
@@ -86,9 +96,10 @@ export function GarageCarEditor({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            image: photo.dataUrl,
-            width: photo.width,
-            height: photo.height,
+            image: photo.crop.dataUrl,
+            width: photo.crop.width,
+            height: photo.crop.height,
+            ...(photo.original ? { original: photo.original.dataUrl } : {}),
           }),
         });
         if (!res.ok)
@@ -173,62 +184,95 @@ export function GarageCarEditor({
 
       <div className={label}>
         Photo
-        <div className="mt-0.5 flex items-center gap-3">
-          {shownPhoto ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={shownPhoto}
-              alt=""
-              className="h-20 w-32 rounded-md border border-line object-cover"
+        {cropping ? (
+          <div className="mt-1">
+            <PhotoCropper
+              src={cropping.src}
+              onDone={(crop) => {
+                setPhoto({
+                  crop,
+                  original:
+                    cropping.original ?? (photo ? photo.original : null),
+                });
+                setCropping(null);
+              }}
+              onCancel={() => setCropping(null)}
             />
-          ) : (
-            <div className="flex h-20 w-32 items-center justify-center rounded-md border border-dashed border-line text-[11px] text-ink-muted">
-              No photo
-            </div>
-          )}
-          <div className="flex flex-col items-start gap-1.5">
-            <label className="cursor-pointer rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40">
-              {photoBusy
-                ? "Reading…"
-                : shownPhoto
-                  ? "Change photo"
-                  : "Add photo"}
-              <input
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                aria-label="Car photo"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!file) return;
-                  setPhotoBusy(true);
-                  setError(null);
-                  try {
-                    setPhoto(await resizeImage(file));
-                  } catch (err) {
-                    setError(
-                      err instanceof Error
-                        ? err.message
-                        : "Couldn't read that photo",
-                    );
-                  } finally {
-                    setPhotoBusy(false);
-                  }
-                }}
-              />
-            </label>
-            {shownPhoto && (
-              <button
-                type="button"
-                className="text-xs text-ink-muted hover:text-red-300"
-                onClick={() => setPhoto(null)}
-              >
-                Remove photo
-              </button>
-            )}
           </div>
-        </div>
+        ) : (
+          <div className="mt-0.5 flex items-center gap-3">
+            {shownPhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={shownPhoto}
+                alt=""
+                className="aspect-[4/5] w-20 rounded-md border border-line object-cover"
+              />
+            ) : (
+              <div className="flex aspect-[4/5] w-20 items-center justify-center rounded-md border border-dashed border-line text-center text-[11px] text-ink-muted">
+                No photo
+              </div>
+            )}
+            <div className="flex flex-col items-start gap-1.5">
+              <label className="cursor-pointer rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40">
+                {photoBusy
+                  ? "Reading…"
+                  : shownPhoto
+                    ? "Change photo"
+                    : "Add photo"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  aria-label="Car photo"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    setPhotoBusy(true);
+                    setError(null);
+                    try {
+                      const original = await resizeImage(file, 2000);
+                      setCropping({ src: original.dataUrl, original });
+                    } catch (err) {
+                      setError(
+                        err instanceof Error
+                          ? err.message
+                          : "Couldn't read that photo",
+                      );
+                    } finally {
+                      setPhotoBusy(false);
+                    }
+                  }}
+                />
+              </label>
+              {shownPhoto && (
+                <button
+                  type="button"
+                  className="text-xs text-ink-secondary hover:text-accent"
+                  onClick={() =>
+                    setCropping({
+                      src:
+                        photo?.original?.dataUrl ?? savedOriginal ?? shownPhoto,
+                      original: null,
+                    })
+                  }
+                >
+                  Crop photo
+                </button>
+              )}
+              {shownPhoto && (
+                <button
+                  type="button"
+                  className="text-xs text-ink-muted hover:text-red-300"
+                  onClick={() => setPhoto(null)}
+                >
+                  Remove photo
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       <label className={label}>
@@ -297,7 +341,13 @@ export function GarageCarEditor({
         <button
           type="submit"
           className={btnPrimary}
-          disabled={pending || photoBusy || !f.name.trim() || !f.chassisModelId}
+          disabled={
+            pending ||
+            photoBusy ||
+            !!cropping ||
+            !f.name.trim() ||
+            !f.chassisModelId
+          }
         >
           {pending ? "Saving…" : car ? "Save" : "Add car"}
         </button>
