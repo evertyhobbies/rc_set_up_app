@@ -595,3 +595,17 @@ export const carPhotos = pgTable("car_photos", {
   originalType: text("original_type"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// The parts catalog setups pick from (shock oil, springs, diff fluid, tires…): owner_id null = everyone's
+export const catalogParts = pgTable("catalog_parts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  category: text("category").notNull(), // lib/partKinds key
+  brand: text("brand").notNull().default(""),
+  name: text("name").notNull(),
+  details: jsonb("details").notNull().default({}),
+  notes: text("notes"),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});

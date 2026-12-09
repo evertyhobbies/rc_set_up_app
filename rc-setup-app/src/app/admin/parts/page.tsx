@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PartsManager } from "@/components/admin/PartsManager";
 import { currentUserId } from "@/lib/currentUser";
 import { PART_KINDS, partKind } from "@/lib/partKinds";
+import { listCatalogParts } from "@/lib/partsCatalog";
 import { carChoices } from "@/lib/garage";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +35,7 @@ export default async function MyPartsPage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="mx-auto min-h-screen max-w-4xl px-5 py-8">
-      <PageHeader title="My Parts" eyebrow="App setup" back="/admin" sub="Optional: setups already suggest everything in the parts catalog. Add parts here only when they aren't in the catalog, or to keep count of what you own. Private to you." />
+      <PageHeader title="My Parts" eyebrow="App setup" back="/admin" sub="Optional: setups already suggest everything in the parts catalog (App setup → Car catalog → Parts). Add parts here to keep count of what you own. Private to you." />
       <nav className="mb-5 flex gap-1 overflow-x-auto rounded-lg border border-line bg-surface-1 p-1" aria-label="Part types">
         {PART_KINDS.map((k) => (
           <Link
@@ -53,6 +54,7 @@ export default async function MyPartsPage({ searchParams }: { searchParams: Prom
       <PartsManager
         key={kind.key}
         kind={{ ...kind, fill: undefined }}
+        catalog={(await listCatalogParts(userId, kind.key)).map(({ brand, name, details, notes }) => ({ brand, name, details, notes }))}
         items={items.map((p) => ({
           id: p.id,
           brand: p.brand,

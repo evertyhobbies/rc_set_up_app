@@ -10,7 +10,7 @@ import {
   type PartInput,
 } from "@/app/admin/parts/actions";
 import { partKind, type PartKind } from "@/lib/partKinds";
-import { PART_CATALOG } from "@/lib/partCatalog";
+import type { CatalogPart } from "@/lib/partCatalog";
 import { FluidReference } from "./FluidReference";
 import { input } from "../PageHeader";
 
@@ -46,11 +46,13 @@ export function PartsManager({
   items,
   models,
   brands,
+  catalog = [],
 }: {
   kind: PartKind;
   items: Part[];
   models: Model[];
   brands: string[];
+  catalog?: CatalogPart[];
 }) {
   // The server sends plain data; functions (like fill) come from the shared kind list here
   const kind = partKind(sent.key) ?? sent;
@@ -105,6 +107,7 @@ export function PartsManager({
           submitLabel={`Add ${kind.one}`}
           onSubmit={(v) => addPart(kind.key, v)}
           resetOnSave
+          fill={catalog}
         />
       </div>
 
@@ -187,6 +190,7 @@ function PartForm({
   onSubmit,
   onCancel,
   resetOnSave,
+  fill = [],
 }: {
   kind: PartKind;
   models: Model[];
@@ -196,12 +200,14 @@ function PartForm({
   onSubmit: (v: PartInput) => Promise<Res>;
   onCancel?: () => void;
   resetOnSave?: boolean;
+  /** Catalog entries to fill the form from */
+  fill?: CatalogPart[];
 }) {
   const [v, setV] = useState<PartInput>(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const listId = `brands-${kind.key}`;
-  const catalog = resetOnSave ? (PART_CATALOG[kind.key] ?? []) : [];
+  const catalog = resetOnSave ? fill : [];
   const catalogBrands = [...new Set(catalog.map((c) => c.brand))];
   const set = (patch: Partial<PartInput>) => setV((x) => ({ ...x, ...patch }));
   // Fields filled in for you (shock oil cSt from the weight, …); anything you type yourself is left alone
