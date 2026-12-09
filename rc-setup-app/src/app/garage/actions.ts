@@ -214,3 +214,80 @@ export async function setGarageOrder(ids: string[]): Promise<Res> {
   refresh();
   return { ok: true };
 }
+
+/**
+ * Copy a car: same chassis, class, body, motor, ESC, notes and photo, plus its current setup (the Master, or
+ * the latest version if it has no Master) as the new car's Master. Saved versions, transponders and run logs
+ * stay with the original. The copy goes right after the original.
+ */
+export async function copyGarageCar(id: string): Promise<Res> {
+  const userId = await currentUserId();
+  if (!isUuid(id)) return { error: "That car isn't in your garage" };
+  const [src] = await db
+    .select()
+    .from(garageCars)
+    .where(and(eq(garageCars.id, id), eq(garageCars.userId, userId)));
+  if (!src) return { error: "That car isn't in your garage" };
+
+  const [car] = await db
+    .insert(garageCars)
+    .values({
+      userId,
+      chassisModelId: src.chassisModelId,
+      name: `${src.name} (copy)`.slice(0, 60),
+      carClass: src.carClass,
+      body: src.body,
+      notes: src.notes,
+      motorPartId: src.motorPartId,
+      escPartId: src.escPartId,
+      sortOrder: src.sortOrder,
+    })
+    .returning({ id: garageCars.id });
+
+  await db.execute(sql`
+    INSERT INTO car_photos (garage_car_id, image, content_type, width, height, original, original_type, updated_at)
+    SELECT ${car.id}, image, content_type, width, height, original, original_type, now()
+      FROM car_photos WHERE garage_car_id = ${src.id}`);
+
+  // The setup to start from: the Master, else the newest version
+  const [from] = (
+    await db.execute(sql`
+      SELECT id FROM setups
+       WHERE user_id = ${userId} AND garage_car_id = ${src.id} AND (is_master OR version_no IS NOT NULL)
+       ORDER BY is_master DESC, version_no DESC NULLS LAST
+       LIMIT 1`)
+  ).rows as { id: string }[];
+  if (from) {
+    const [master] = await db
+      .insert(setups)
+      .values({
+        userId,
+        carModelId: src.chassisModelId,
+        garageCarId: car.id,
+        isMaster: true,
+        kind: "base",
+        name: "Master",
+      })
+      .returning({ id: setups.id });
+    await db.execute(sql`
+      INSERT INTO setup_values (setup_id, field_id, corner, value)
+      SELECT ${master.id}, field_id, corner, value FROM setup_values
+       WHERE setup_id = ${from.id} AND value IS NOT NULL`);
+  }
+
+  // Place it right after the original
+  const mine = await db
+    .select({ id: garageCars.id })
+    .from(garageCars)
+    .where(eq(garageCars.userId, userId))
+    .orderBy(garageCars.sortOrder, garageCars.createdAt);
+  const order = mine.map((c) => c.id).filter((x) => x !== car.id);
+  order.splice(order.indexOf(src.id) + 1, 0, car.id);
+  for (const [n, cid] of order.entries())
+    await db
+      .update(garageCars)
+      .set({ sortOrder: n })
+      .where(and(eq(garageCars.id, cid), eq(garageCars.userId, userId)));
+  refresh();
+  return { ok: true, id: car.id };
+}

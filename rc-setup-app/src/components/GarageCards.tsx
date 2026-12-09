@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { setGarageOrder } from "@/app/garage/actions";
+import { useRouter } from "next/navigation";
+import { copyGarageCar, setGarageOrder } from "@/app/garage/actions";
 import {
   GarageCarEditor,
   type ChassisChoice,
@@ -48,6 +49,21 @@ export function GarageCards({
   const [order, setOrder] = useState(() => cars.map((c) => c.id));
   const [dragging, setDragging] = useState<string | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
+  const [copying, setCopying] = useState<string | null>(null);
+  const router = useRouter();
+  // Copy a car, then open the copy's editor so it can be renamed / given its class
+  const copy = async (id: string) => {
+    setCopying(id);
+    setOrderError(null);
+    const res = await copyGarageCar(id).catch(() => ({
+      error: "The copy didn't save. Try again.",
+      id: undefined,
+    }));
+    setCopying(null);
+    if ("error" in res && res.error) return setOrderError(res.error);
+    router.refresh();
+    if (res.id) setEditing(res.id);
+  };
   const before = useRef<string[]>([]);
   useEffect(() => {
     if (!dragging) setOrder(ids ? ids.split(",") : []);
@@ -219,6 +235,14 @@ export function GarageCards({
                         ⠿
                       </button>
                     )}
+                    <button
+                      onClick={() => copy(c.id)}
+                      disabled={copying !== null}
+                      className="rounded-md border border-line px-2.5 py-1 text-xs text-ink-secondary hover:border-accent/40 hover:text-accent disabled:opacity-50"
+                      title="Make a new car from this one, with its current setup"
+                    >
+                      {copying === c.id ? "Copying…" : "Copy"}
+                    </button>
                     <button
                       onClick={() => setEditing(c.id)}
                       className="rounded-md border border-line px-2.5 py-1 text-xs text-ink-secondary hover:border-accent/40 hover:text-accent"
