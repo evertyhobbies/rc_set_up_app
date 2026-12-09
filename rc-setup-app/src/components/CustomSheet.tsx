@@ -21,8 +21,8 @@ import {
 import type { Drawing } from "@/lib/drawing";
 import { valueKey, type SheetValues } from "@/lib/sheetValues";
 import { ModelDrawing } from "./ModelDrawing";
-import { SummaryExtrasView } from "./SummaryBlocks";
-import type { SummaryExtras } from "@/lib/summaryBlocks";
+import { SummaryExtrasView, WithExtras } from "./SummaryBlocks";
+import { hasExtras, type SummaryExtras } from "@/lib/summaryBlocks";
 import { TouringChassis, TOURING_VIEWBOX } from "./outlines/TouringChassis";
 import { btnGhost, btnPrimary, input } from "./PageHeader";
 
@@ -44,7 +44,10 @@ export function CustomSheet({
   compare = null,
   onValuesChange,
   extras = null,
+  stackExtras = false,
 }: {
+  /** Show the extra blocks under the sheet instead of beside it (narrow places like the dashboard) */
+  stackExtras?: boolean;
   onValuesChange?: (v: SheetValues) => void;
   /** Gearing / Electronics / Tires / Body under the sheet (edit and view modes) */
   extras?: SummaryExtras | null;
@@ -139,12 +142,22 @@ export function CustomSheet({
     return (
       <div className="relative">
         {rows.map(([k, top, wheel]) => {
-          const fields = area(k).fields.filter((f) => f.side === null || (f.side === "left") === left);
+          const fields = area(k).fields.filter(
+            (f) => f.side === null || (f.side === "left") === left,
+          );
           if (!fields.length && mode !== "build") return null;
           return (
             // Stacks start just above the axle line, so settings shared by both sides line up across
-            <div key={k} className="absolute inset-x-0 -translate-y-6" style={{ top: `${top}%` }}>
-              {zone(k, "flex flex-col gap-1.5", <>{fields.map((f) => cell(f, wheel, align))}</>)}
+            <div
+              key={k}
+              className="absolute inset-x-0 -translate-y-6"
+              style={{ top: `${top}%` }}
+            >
+              {zone(
+                k,
+                "flex flex-col gap-1.5",
+                <>{fields.map((f) => cell(f, wheel, align))}</>,
+              )}
             </div>
           );
         })}
@@ -193,13 +206,22 @@ export function CustomSheet({
   );
 
   if (mode !== "build")
-    return extras ? (
-      <>
-        {board}
-        <SummaryExtrasView extras={extras} values={values} editable={mode === "edit"} compare={compare} onCommit={(fieldId, v) => commit(fieldId, null, v)} />
-      </>
-    ) : (
-      board
+    return (
+      <WithExtras
+        main={board}
+        stack={stackExtras}
+        side={
+          hasExtras(extras) ? (
+            <SummaryExtrasView
+              extras={extras!}
+              values={values}
+              editable={mode === "edit"}
+              compare={compare}
+              onCommit={(fieldId, v) => commit(fieldId, null, v)}
+            />
+          ) : null
+        }
+      />
     );
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -393,7 +415,9 @@ function AreaPanel({ area }: { area: CustomArea }) {
                   )}
                 </div>
                 <div className="truncate text-[11px] text-ink-muted">
-                  {f.side && <span className="text-accent">{SIDE_LABEL[f.side]} · </span>}
+                  {f.side && (
+                    <span className="text-accent">{SIDE_LABEL[f.side]} · </span>
+                  )}
                   {f.type === "select"
                     ? f.options.join(" / ")
                     : TYPE_LABEL[f.type]}
@@ -576,7 +600,11 @@ function FieldForm({
         ))}
       </select>
       {sides && (
-        <div className="grid grid-cols-3 gap-1 rounded-md border border-line bg-surface-0 p-0.5 text-xs" role="radiogroup" aria-label="Side">
+        <div
+          className="grid grid-cols-3 gap-1 rounded-md border border-line bg-surface-0 p-0.5 text-xs"
+          role="radiogroup"
+          aria-label="Side"
+        >
           {([null, "left", "right"] as const).map((sd) => (
             <button
               key={sd ?? "both"}

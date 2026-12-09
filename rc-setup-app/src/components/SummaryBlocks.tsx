@@ -28,7 +28,7 @@ export function SummaryExtrasView({
   ...common
 }: Common & { extras: SummaryExtras }) {
   return (
-    <>
+    <div className="flex w-full flex-col gap-3">
       {extras.gearing && <GearingBlock config={extras.gearing} {...common} />}
       {BLOCK_KEYS.map((k) =>
         extras.blocks[k] ? (
@@ -38,11 +38,36 @@ export function SummaryExtrasView({
             ids={extras.blocks[k]!}
             parts={extras.parts}
             carDefaults={extras.carDefaults}
+            off={extras.off[k] ?? []}
             {...common}
           />
         ) : null,
       )}
-    </>
+    </div>
+  );
+}
+
+/** The main Summary with Gearing/Electronics/Tires/Body beside it on wide screens (stacked below when `stack`). */
+export function WithExtras({
+  main,
+  side,
+  stack = false,
+}: {
+  main: React.ReactNode;
+  side: React.ReactNode | null;
+  stack?: boolean;
+}) {
+  if (!side) return <>{main}</>;
+  return stack ? (
+    <div className="space-y-3">
+      {main}
+      {side}
+    </div>
+  ) : (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,32rem)_minmax(300px,380px)] lg:justify-center">
+      <div className="min-w-0">{main}</div>
+      {side}
+    </div>
   );
 }
 
@@ -51,6 +76,7 @@ function SummaryBlock({
   ids,
   parts,
   carDefaults,
+  off,
   values,
   editable,
   setupId,
@@ -62,6 +88,7 @@ function SummaryBlock({
   ids: Record<string, string>;
   parts: SummaryExtras["parts"];
   carDefaults: SummaryExtras["carDefaults"];
+  off: string[];
 }) {
   const def = BLOCKS[block];
   const read = (v: SheetValues, f: BlockField) =>
@@ -159,14 +186,14 @@ function SummaryBlock({
 
   return (
     <section
-      className="mx-auto mt-3 w-full max-w-lg rounded-md border border-line bg-surface-1 px-3 py-3"
+      className="w-full rounded-md border border-line bg-surface-1 px-3 py-3"
       aria-label={def.label}
     >
       <div className="mb-2 text-center font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-ink-muted">
         {def.label}
       </div>
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-        {def.fields.map(cell)}
+        {def.fields.filter((f) => !off.includes(f.key)).map(cell)}
       </div>
     </section>
   );

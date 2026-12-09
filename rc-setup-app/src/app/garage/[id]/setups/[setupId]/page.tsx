@@ -28,8 +28,8 @@ import { loadCustomAreas, setupValueMap } from "@/lib/customSheet";
 import { listVersions } from "@/lib/modelSetups";
 import { getGarageCar } from "@/lib/garage";
 import { loadExtras } from "@/lib/summaryExtras";
-import type { SummaryExtras } from "@/lib/summaryBlocks";
-import { SummaryExtrasView } from "@/components/SummaryBlocks";
+import { hasExtras, type SummaryExtras } from "@/lib/summaryBlocks";
+import { SummaryExtrasView, WithExtras } from "@/components/SummaryBlocks";
 
 export const dynamic = "force-dynamic";
 
@@ -98,7 +98,7 @@ export default async function ModelSetupPage({
 
   return (
     <main
-      className={`mx-auto min-h-screen bg-surface-0 px-4 py-6 ${view === "sheet" ? "max-w-[1500px]" : "max-w-3xl"}`}
+      className={`mx-auto min-h-screen bg-surface-0 px-4 py-6 ${view === "sheet" ? "max-w-[1500px]" : view === "summary" && hasExtras(extras) ? "max-w-6xl" : "max-w-3xl"}`}
     >
       <PageHeader
         back={`/garage/${id}`}
@@ -161,15 +161,17 @@ export default async function ModelSetupPage({
           .
         </p>
       ) : view === "summary" ? (
-        <>
-          <SummaryView
-            items={await summaryItems(template.id)}
-            values={initial}
-            adminHref={`/admin/models/${chassisId}`}
-            drawing={await getDrawing(chassisId)}
-          />
-          <SummaryExtrasView extras={extras} values={initial} editable={setup.isMaster} setupId={setupId} path={path} />
-        </>
+        <WithExtras
+          main={
+            <SummaryView
+              items={await summaryItems(template.id)}
+              values={initial}
+              adminHref={`/admin/models/${chassisId}`}
+              drawing={await getDrawing(chassisId)}
+            />
+          }
+          side={hasExtras(extras) ? <SummaryExtrasView extras={extras} values={initial} editable={setup.isMaster} setupId={setupId} path={path} /> : null}
+        />
       ) : view === "sheet" ? (
         <SheetSection
           templateId={template.id}

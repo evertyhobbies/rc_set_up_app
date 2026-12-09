@@ -129,7 +129,7 @@ export function GearingBlock({
 
   return (
     <section
-      className="mx-auto mt-3 w-full max-w-lg rounded-md border border-line bg-surface-1 px-3 py-3"
+      className="w-full rounded-md border border-line bg-surface-1 px-3 py-3"
       aria-label="Gearing"
     >
       <div className="mb-2 text-center font-mono text-[10px] font-semibold tracking-[0.2em] text-ink-muted">

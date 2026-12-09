@@ -19,7 +19,7 @@ export function SummaryBlockSettings({
   path: string;
   block: BlockKey;
   boxes: Box[]; // the PDF sheet's boxes; empty for a custom sheet
-  initial: { show: boolean; boxes: Record<string, string> };
+  initial: { show: boolean; boxes: Record<string, string>; off?: string[] };
 }) {
   const def = BLOCKS[block];
   const guess = () =>
@@ -36,6 +36,7 @@ export function SummaryBlockSettings({
   const [picked, setPicked] = useState<Record<string, string>>(
     initial.show ? initial.boxes : guess(),
   );
+  const [off, setOff] = useState<string[]>(initial.off ?? []);
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const save = (s = show) =>
@@ -44,7 +45,7 @@ export function SummaryBlockSettings({
       const r = await saveSummaryBlock(
         templateId,
         block,
-        { show: s, boxes: picked },
+        { show: s, boxes: picked, off },
         path,
       );
       setMsg(r.error ?? "Saved.");
@@ -69,32 +70,62 @@ export function SummaryBlockSettings({
       </p>
       {show && (
         <div className="mt-3 space-y-3">
+          <fieldset>
+            <legend className="mb-1 text-xs text-ink-secondary">
+              Values to show
+            </legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {def.fields.map((f) => (
+                <label
+                  key={f.key}
+                  className="flex items-center gap-1.5 text-sm text-ink-primary"
+                >
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-[rgb(var(--accent))]"
+                    checked={!off.includes(f.key)}
+                    onChange={(e) =>
+                      setOff(
+                        e.target.checked
+                          ? off.filter((k) => k !== f.key)
+                          : [...off, f.key],
+                      )
+                    }
+                    aria-label={`Show ${f.label}`}
+                  />
+                  {f.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           {boxes.length > 0 && (
             <>
               <div className="grid gap-3 sm:grid-cols-3">
-                {def.fields.map((f) => (
-                  <label
-                    key={f.key}
-                    className="block text-xs text-ink-secondary"
-                  >
-                    {f.label} box on the sheet
-                    <select
-                      className={`${input} mt-0.5`}
-                      value={picked[f.key] ?? ""}
-                      onChange={(e) =>
-                        setPicked({ ...picked, [f.key]: e.target.value })
-                      }
-                      aria-label={`${f.label} box`}
+                {def.fields
+                  .filter((f) => !off.includes(f.key))
+                  .map((f) => (
+                    <label
+                      key={f.key}
+                      className="block text-xs text-ink-secondary"
                     >
-                      <option value="">None: enter it on the Summary</option>
-                      {boxes.map((b) => (
-                        <option key={b.name} value={b.name}>
-                          {b.label ? `${b.label} (${b.name})` : b.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
+                      {f.label} box on the sheet
+                      <select
+                        className={`${input} mt-0.5`}
+                        value={picked[f.key] ?? ""}
+                        onChange={(e) =>
+                          setPicked({ ...picked, [f.key]: e.target.value })
+                        }
+                        aria-label={`${f.label} box`}
+                      >
+                        <option value="">None: enter it on the Summary</option>
+                        {boxes.map((b) => (
+                          <option key={b.name} value={b.name}>
+                            {b.label ? `${b.label} (${b.name})` : b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
               </div>
               <p className="text-xs text-ink-muted">
                 Values in picked boxes show the same on the sheet and the
