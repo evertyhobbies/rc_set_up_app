@@ -53,7 +53,7 @@ export default async function AdminPage() {
         <Link href="/admin/parts" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
           <div className="text-sm font-medium text-ink-primary">My Parts</div>
           <div className="truncate text-xs text-ink-secondary">
-            {myParts?.n ? `${myParts.n} parts · motors, ESCs, batteries, tires, sauce, bodies` : "Motors, speed controllers, batteries, tires, tire sauce, bodies"}
+            {myParts?.n ? `${myParts.n} parts · motors, ESCs, batteries, tires, sauce, bodies, fluids, springs` : "Motors, ESCs, batteries, tires, sauce, bodies, diff fluid, shock oil, springs"}
           </div>
         </Link>
         <Link href="/admin/catalog" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
