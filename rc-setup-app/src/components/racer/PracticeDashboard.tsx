@@ -13,7 +13,7 @@ import { lapSeconds } from "@/lib/lapTime";
 import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
 import type { SessionSetup, SetupRef } from "@/lib/practicePinTypes";
 
-export type Tx = { number: string; classLabel: string | null; carModelId: string | null; carLabel: string | null };
+export type Tx = { number: string; classLabel: string | null; carId: string | null; carLabel: string | null };
 type DayData = {
   date: string;
   total: number;
@@ -51,7 +51,7 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
   const [tab, setTab] = useState<"live" | "laps" | "board" | "analysis" | "setup" | "prep" | "feedback">("live");
   const [feedbackFor, setFeedbackFor] = useState<PracticeSession | null>(null);
   const [prepFor, setPrepFor] = useState<PracticeSession | null>(null);
-  const [draft, setDraft] = useState<{ session: PracticeSession; carModelId: string } | null>(null);
+  const [draft, setDraft] = useState<{ session: PracticeSession; carId: string } | null>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   const today = localToday();
 
@@ -101,7 +101,7 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
   const txs = useMemo(
     () =>
       allTxs.map((t) =>
-        day?.cars && t.number in day.cars ? { ...t, carModelId: day.cars[t.number]?.id ?? null, carLabel: day.cars[t.number]?.label ?? null } : t,
+        day?.cars && t.number in day.cars ? { ...t, carId: day.cars[t.number]?.id ?? null, carLabel: day.cars[t.number]?.label ?? null } : t,
       ),
     [allTxs, day],
   );
@@ -176,7 +176,7 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
                 date={day.date}
                 setupOf={day.setupOf ?? {}}
                 setups={day.setups ?? {}}
-                versions={(t.carModelId && day.versions?.[t.carModelId]) || []}
+                versions={(t.carId && day.versions?.[t.carId]) || []}
                 models={models}
                 onSetupChanged={loadDay}
                 prepped={day.prepped ?? []}
@@ -192,8 +192,8 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
                   if (window.innerWidth < 1024) setTimeout(() => rightRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
                 }}
                 onNewVersion={(session) => {
-                  if (!t.carModelId) return;
-                  setDraft({ session, carModelId: t.carModelId });
+                  if (!t.carId) return;
+                  setDraft({ session, carId: t.carId });
                   setTab("setup");
                   // On phones the right side sits below the list
                   if (window.innerWidth < 1024) setTimeout(() => rightRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
@@ -282,11 +282,11 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
         ) : tab === "setup" && draft && day ? (
           <SetupDraft
             key={draft.session.id}
-            carModelId={draft.carModelId}
+            carId={draft.carId}
             session={draft.session}
             date={day.date}
             baseSetupId={day.setupOf?.[draft.session.id]?.setupId ?? null}
-            versions={day.versions?.[draft.carModelId] ?? []}
+            versions={day.versions?.[draft.carId] ?? []}
             onSaved={async () => {
               await loadDay();
               setDraft(null);
@@ -363,11 +363,11 @@ function TxPractice({
             {cls && t.classLabel && cls !== t.classLabel ? ` · ${cls}` : ""}
           </div>
           <div className="mt-1">
-            <CarPicker number={t.number} carModelId={t.carModelId} date={date} models={models} onChanged={onSetupChanged} />
+            <CarPicker number={t.number} carId={t.carId} date={date} models={models} onChanged={onSetupChanged} />
           </div>
         </div>
-        {t.carModelId && (
-          <Link href={`/models/${t.carModelId}`} className="shrink-0 text-xs text-accent">
+        {t.carId && (
+          <Link href={`/garage/${t.carId}`} className="shrink-0 text-xs text-accent">
             Setup ›
           </Link>
         )}
@@ -705,7 +705,7 @@ export function SetupPicker({
     }
   };
 
-  if (!t.carModelId)
+  if (!t.carId)
     return (
       <div className="rounded-md border border-line bg-surface-2 p-2.5 text-xs text-ink-secondary">
         Link a car to transponder {t.number} in <Link href="/settings" className="text-accent">Settings</Link> to attach its setup versions.

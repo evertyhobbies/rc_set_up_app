@@ -8,7 +8,8 @@ import { TimingSettingsCard } from "@/components/settings/TimingSettingsCard";
 import { DisplaySettings } from "@/components/settings/DisplaySettings";
 
 import { currentPrefs, currentUser } from "@/lib/currentUser";
-import { getRacerSettings, listBrands, listTransponders, modelChoices } from "@/lib/racer";
+import { getRacerSettings, listBrands, listTransponders } from "@/lib/racer";
+import { carChoices } from "@/lib/garage";
 import { carHistory } from "@/lib/transponderCars";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ export default async function SettingsPage() {
     currentUser(),
     getRacerSettings(),
     listTransponders(),
-    modelChoices(),
+    carChoices(),
     listBrands(),
   ]);
   const history = await carHistory(me.id);
@@ -74,7 +75,7 @@ export default async function SettingsPage() {
               id: t.id,
               number: t.number,
               classLabel: t.classLabel,
-              carModelId: t.carModelId,
+              carId: t.garageCarId,
               brand: t.brandId ? (brandName.get(t.brandId) ?? null) : null,
               history: history.get(t.number) ?? [],
             }))}

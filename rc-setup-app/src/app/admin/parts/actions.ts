@@ -3,8 +3,8 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { carModels, parts } from "@/db/schema";
-import { currentUserId, visibleTo } from "@/lib/currentUser";
+import { garageCars, parts } from "@/db/schema";
+import { currentUserId } from "@/lib/currentUser";
 import { partKind } from "@/lib/partKinds";
 import { isUuid } from "@/lib/rows";
 
@@ -14,7 +14,7 @@ export type PartInput = {
   name: string;
   details: Record<string, string>;
   qty: number;
-  carModelId: string | null;
+  carId: string | null; // garage car
   notes: string;
 };
 
@@ -28,11 +28,15 @@ const cleanLong = (s: unknown) =>
     .trim()
     .slice(0, 1500);
 
-async function usableModel(id: string | null) {
-  if (!id || !isUuid(id)) return null;
+/** One of the racer's garage cars → its id and chassis, or nulls. */
+async function usableCar(id: string | null) {
+  if (!id || !isUuid(id)) return { garageCarId: null, carModelId: null };
   const userId = await currentUserId();
-  const [m] = await db.select({ id: carModels.id }).from(carModels).where(and(eq(carModels.id, id), visibleTo(carModels, userId)));
-  return m?.id ?? null;
+  const [c] = await db
+    .select({ id: garageCars.id, chassis: garageCars.chassisModelId })
+    .from(garageCars)
+    .where(and(eq(garageCars.id, id), eq(garageCars.userId, userId)));
+  return { garageCarId: c?.id ?? null, carModelId: c?.chassis ?? null };
 }
 
 async function normalize(category: string, p: PartInput) {
@@ -52,7 +56,7 @@ async function normalize(category: string, p: PartInput) {
       name,
       details,
       qty,
-      carModelId: await usableModel(p.carModelId),
+      ...(await usableCar(p.carId)),
       notes: clean(p.notes, 500) || null,
     },
   } as const;

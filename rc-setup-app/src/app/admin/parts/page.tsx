@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PartsManager } from "@/components/admin/PartsManager";
 import { currentUserId } from "@/lib/currentUser";
 import { PART_KINDS, partKind } from "@/lib/partKinds";
-import { modelChoices } from "@/lib/racer";
+import { carChoices } from "@/lib/garage";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export default async function MyPartsPage({ searchParams }: { searchParams: Prom
       .from(parts)
       .where(and(eq(parts.userId, userId), eq(parts.category, kind.key)))
       .orderBy(asc(parts.brand), asc(parts.name)),
-    modelChoices(),
+    carChoices(),
     db
       .select({ category: parts.category, n: sql<number>`count(*) filter (where not ${parts.retired})::int` })
       .from(parts)
@@ -59,7 +59,7 @@ export default async function MyPartsPage({ searchParams }: { searchParams: Prom
           name: p.name,
           details: (p.details ?? {}) as Record<string, string>,
           qty: p.qty,
-          carModelId: p.carModelId,
+          carId: p.garageCarId,
           retired: p.retired,
           notes: p.notes,
         }))}

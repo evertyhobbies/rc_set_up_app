@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { PracticeAnalysis } from "@/components/racer/PracticeAnalysis";
-import { getRacerSettings, listTransponders, modelChoices } from "@/lib/racer";
+import { getRacerSettings, listTransponders } from "@/lib/racer";
+import { carChoices } from "@/lib/garage";
 
 export const dynamic = "force-dynamic";
 
 /** Analysis of your practice runs per transponder, at the track your dashboard follows. */
 export default async function AnalysisPage() {
-  const [s, txs, models] = await Promise.all([getRacerSettings(), listTransponders(), modelChoices()]);
+  const [s, txs, models] = await Promise.all([getRacerSettings(), listTransponders(), carChoices()]);
   const carLabel = new Map(models.map((m) => [m.id, m.label]));
-  const list = txs.map((t) => ({ number: t.number, classLabel: t.classLabel, carLabel: t.carModelId ? (carLabel.get(t.carModelId) ?? null) : null }));
+  const list = txs.map((t) => ({ number: t.number, classLabel: t.classLabel, carLabel: t.garageCarId ? (carLabel.get(t.garageCarId) ?? null) : null }));
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-5 py-8">

@@ -11,7 +11,7 @@ const TABS = [
   { key: "scales", label: "Scales" },
   { key: "types", label: "Car types" },
   { key: "manufacturers", label: "Manufacturers" },
-  { key: "models", label: "Models & years" },
+  { key: "models", label: "Models" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -40,7 +40,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         title="Car catalog"
         eyebrow="App setup"
         back="/admin"
-        sub="The scales, car types, manufacturers, models and years racers pick from when they add a car."
+        sub="The scales, car types, manufacturers and models (chassis) racers build their garage cars on."
       />
       <nav className="mb-5 flex gap-1 overflow-x-auto rounded-lg border border-line bg-surface-1 p-1" aria-label="Catalog lists">
         {TABS.map((x) => (

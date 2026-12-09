@@ -3,22 +3,30 @@ import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { setups, setupValues, sheetWidgets } from "@/db/schema";
 import { currentUserId } from "./currentUser";
+import { getGarageCar } from "./garage";
 
 /**
- * Model/year setups: one editable Master (edited on the PDF sheet) plus
- * numbered Versions v1, v2, … Each version is a full snapshot of the master's
- * values at the time it was saved, with its own event, track and date.
- * Master and versions belong to the current racer.
+ * A garage car's setups: one editable Master plus numbered Versions v1, v2, … Each version is a full snapshot
+ * of the master's values at the time it was saved, with its own event, track and date. They use the car's
+ * chassis (catalog model) for the sheet layout; cars sharing a chassis keep separate setups.
  */
 
-export async function ensureMaster(carModelId: string) {
+/** The racer's car, or an error: every setup call goes through this. */
+async function carOf(garageCarId: string) {
+  const car = await getGarageCar(garageCarId);
+  if (!car) throw new Error("That car isn't in your garage");
+  return car;
+}
+
+export async function ensureMaster(garageCarId: string) {
   const userId = await currentUserId();
-  const mine = and(eq(setups.userId, userId), eq(setups.carModelId, carModelId), eq(setups.isMaster, true));
+  const car = await carOf(garageCarId);
+  const mine = and(eq(setups.userId, userId), eq(setups.garageCarId, car.id), eq(setups.isMaster, true));
   const [existing] = await db.select().from(setups).where(mine);
   if (existing) return existing;
   const [created] = await db
     .insert(setups)
-    .values({ userId, carModelId, isMaster: true, kind: "base", name: "Master" })
+    .values({ userId, carModelId: car.chassisId, garageCarId: car.id, isMaster: true, kind: "base", name: "Master" })
     .onConflictDoNothing()
     .returning();
   if (created) return created;
@@ -27,22 +35,22 @@ export async function ensureMaster(carModelId: string) {
   return again;
 }
 
-/** The current racer's master for a model, if they have one (doesn't create it). */
-export async function findMaster(carModelId: string) {
+/** The racer's master for a car, if they have one (doesn't create it). */
+export async function findMaster(garageCarId: string) {
   const userId = await currentUserId();
   const [m] = await db
     .select()
     .from(setups)
-    .where(and(eq(setups.userId, userId), eq(setups.carModelId, carModelId), eq(setups.isMaster, true)));
+    .where(and(eq(setups.userId, userId), eq(setups.garageCarId, garageCarId), eq(setups.isMaster, true)));
   return m ?? null;
 }
 
-export async function listVersions(carModelId: string) {
+export async function listVersions(garageCarId: string) {
   const userId = await currentUserId();
   return db
     .select()
     .from(setups)
-    .where(and(eq(setups.userId, userId), eq(setups.carModelId, carModelId), isNotNull(setups.versionNo)))
+    .where(and(eq(setups.userId, userId), eq(setups.garageCarId, garageCarId), isNotNull(setups.versionNo)))
     .orderBy(desc(setups.versionNo));
 }
 
@@ -58,26 +66,26 @@ export async function copyValues(fromSetupId: string, toSetupId: string) {
 type VersionMeta = { name: string; track?: string | null; eventDate?: string | null; notes?: string | null };
 
 /** Snapshot the master as the next version. */
-export async function saveVersion(carModelId: string, input: VersionMeta) {
-  const master = await ensureMaster(carModelId);
-  const version = await createVersion(carModelId, input);
+export async function saveVersion(garageCarId: string, input: VersionMeta) {
+  const master = await ensureMaster(garageCarId);
+  const version = await createVersion(garageCarId, input);
   await copyValues(master.id, version.id);
   return version;
 }
 
 /** A new, empty version numbered after the latest one. */
-export async function createVersion(carModelId: string, input: VersionMeta) {
+export async function createVersion(garageCarId: string, input: VersionMeta) {
   const userId = await currentUserId();
+  const car = await carOf(garageCarId);
   const [{ next }] = (
-    await db.execute(
-      sql`SELECT COALESCE(MAX(version_no), 0) + 1 AS next FROM setups WHERE car_model_id = ${carModelId} AND user_id = ${userId}`,
-    )
+    await db.execute(sql`SELECT COALESCE(MAX(version_no), 0) + 1 AS next FROM setups WHERE garage_car_id = ${car.id}`)
   ).rows as { next: number }[];
   const [version] = await db
     .insert(setups)
     .values({
       userId,
-      carModelId,
+      carModelId: car.chassisId,
+      garageCarId: car.id,
       isMaster: false,
       versionNo: Number(next),
       kind: "race",

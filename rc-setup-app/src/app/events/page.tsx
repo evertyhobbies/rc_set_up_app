@@ -21,9 +21,9 @@ export default async function EventsPage() {
   const userId = await currentUserId();
   const s = await getRacerSettings();
   const versions = await rows<Version>(sql`
-    SELECT s.id, m.id AS model_id, m.manufacturer || ' ' || m.name AS car, s.version_no, s.name, s.track,
+    SELECT s.id, g.id AS model_id, g.name AS car, s.version_no, s.name, s.track,
            to_char(coalesce(s.event_date, s.created_at), 'YYYY-MM-DD') AS day
-      FROM setups s JOIN car_models m ON m.id = s.car_model_id
+      FROM setups s JOIN garage_cars g ON g.id = s.garage_car_id
      WHERE s.user_id = ${userId} AND s.version_no IS NOT NULL
      ORDER BY day DESC, s.version_no DESC`);
   const practice = s.trackSlug
@@ -151,7 +151,7 @@ export default async function EventsPage() {
                 <div className="w-44 shrink-0 text-sm font-medium text-ink-primary">{fmt(d)}</div>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   {vs.map((v) => (
-                    <Link key={v.id} href={`/models/${v.model_id}/setups/${v.id}`} className="block truncate text-sm text-ink-secondary hover:text-accent">
+                    <Link key={v.id} href={`/garage/${v.model_id}/setups/${v.id}`} className="block truncate text-sm text-ink-secondary hover:text-accent">
                       <span className="mr-2 rounded border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink-primary">v{v.version_no}</span>
                       {v.name}
                       {v.track ? ` · ${v.track}` : ""}

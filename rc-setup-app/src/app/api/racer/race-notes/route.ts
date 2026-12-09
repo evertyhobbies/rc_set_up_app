@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { practiceFeedback, practicePreps } from "@/db/schema";
 import { currentUserId } from "@/lib/currentUser";
-import { raceSetups, setupRefs, versionsByModel } from "@/lib/practicePins";
+import { raceSetups, setupRefs, versionsByCar } from "@/lib/practicePins";
 import { getRacerSettings, listTransponders } from "@/lib/racer";
 import { carsOnDate } from "@/lib/transponderCars";
 
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
           .from(practiceFeedback)
           .where(and(eq(practiceFeedback.userId, userId), inArray(practiceFeedback.sessionId, ids)))
       : [],
-    versionsByModel(userId, [...new Set(txs.map((t) => carOf[t.number]).filter((x): x is string => !!x))]),
+    versionsByCar(userId, [...new Set(txs.map((t) => carOf[t.number]).filter((x): x is string => !!x))]),
   ]);
   const used = [...new Set([...eff.values()].map((x) => x.setupId).filter((x): x is string => !!x))];
   const setups = Object.fromEntries((await setupRefs(userId, used)).map((r) => [r.id, r]));

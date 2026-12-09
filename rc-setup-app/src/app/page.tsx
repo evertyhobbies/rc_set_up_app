@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
-import { CalendarIcon, ChartIcon, GarageIcon, TvIcon, WrenchIcon } from "@/components/icons";
+import { CalendarIcon, ChartIcon, GarageIcon, TvIcon } from "@/components/icons";
 import { currentUser } from "@/lib/currentUser";
 import { getRacerSettings } from "@/lib/racer";
 
@@ -19,8 +19,7 @@ export default async function HomePage() {
       desc: s.eventName ? `${s.eventName} · heats, countdowns, live timing` : "Heats, countdowns and LiveRC live timing",
       Icon: TvIcon,
     },
-    { href: "/models", title: "Setups", desc: "Master setups and saved versions on the setup sheet", Icon: WrenchIcon },
-    { href: "/garage", title: "Garage", desc: "Your cars, their transponders and manuals", Icon: GarageIcon },
+    { href: "/garage", title: "Garage", desc: "Your cars, their setups, transponders and manuals", Icon: GarageIcon },
     { href: "/events", title: "Events", desc: "Your race event and your days at the track", Icon: CalendarIcon },
     { href: "/analysis", title: "Analysis", desc: "Practice pace, consistency and trends", Icon: ChartIcon },
   ];

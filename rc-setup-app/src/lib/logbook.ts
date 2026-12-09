@@ -9,7 +9,8 @@ import { effectiveSetups, pinsFor, raceSetups, setupRefs } from "./practicePins"
 import { normalizePrep, type Prep } from "./prep";
 import { raceRun, sheetRanks } from "./raceRuns";
 import { buildSchedule } from "./raceSchedule";
-import { getRacerSettings, listTransponders, modelChoices } from "./racer";
+import { getRacerSettings, listTransponders } from "./racer";
+import { listGarageCars } from "./garage";
 import { carsOnDate } from "./transponderCars";
 
 export type LogResult = {
@@ -36,15 +37,15 @@ type RunRow = typeof logbookRuns.$inferInsert;
 
 /** The car each transponder was in on the day: frozen into the logbook when you save. */
 async function carsNow(userId: string, date: string | null | undefined) {
-  const [txs, models, carOf] = await Promise.all([listTransponders(), modelChoices(), carsOnDate(userId, date)]);
-  const label = new Map(models.map((m) => [m.id, m.label]));
+  const [txs, cars, carOf] = await Promise.all([listTransponders(), listGarageCars(userId), carsOnDate(userId, date)]);
+  const byId = new Map(cars.map((c) => [c.id, c]));
   return {
     txs,
     carOf,
     car: (tx: string) => {
       const t = txs.find((x) => x.number === tx);
-      const id = carOf[tx] ?? null;
-      return { carModelId: id, carLabel: id ? label.get(id) ?? null : null, alias: t?.classLabel ?? null };
+      const c = byId.get(carOf[tx] ?? "") ?? null;
+      return { garageCarId: c?.id ?? null, carModelId: c?.chassisId ?? null, carLabel: c ? c.name : null, alias: t?.classLabel ?? null };
     },
   };
 }
@@ -145,6 +146,7 @@ export async function saveRaceEvent(userId: string) {
     return {
       sessionId: id,
       transponder: m.tx,
+      garageCarId: c.garageCarId,
       carModelId: c.carModelId,
       carLabel: c.carLabel,
       className: m.className,
@@ -218,6 +220,7 @@ export async function savePracticeDay(userId: string, date: string) {
     return {
       sessionId: x.id,
       transponder: x.transponder,
+      garageCarId: c.garageCarId,
       carModelId: c.carModelId,
       carLabel: c.carLabel,
       className: x.className && !/unknown class/i.test(x.className) ? x.className : c.alias ?? x.className,

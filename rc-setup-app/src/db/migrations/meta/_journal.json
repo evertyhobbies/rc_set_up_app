@@ -155,6 +155,13 @@
       "when": 1797330000000,
       "tag": "0021_transponder_cars",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0022_garage_cars",
+      "breakpoints": true
     }
   ]
 }

@@ -146,7 +146,7 @@ export default async function LogbookEntryPage({ params }: { params: Promise<{ i
                   <div className="min-w-0 space-y-1 text-xs">
                     {r.setupId ? (
                       <Link
-                        href={r.carModelId ? `/models/${r.carModelId}/setups/${r.setupId}` : "#"}
+                        href={r.garageCarId ? `/garage/${r.garageCarId}/setups/${r.setupId}` : r.carModelId ? `/models/${r.carModelId}/setups/${r.setupId}` : "#"}
                         className="inline-flex max-w-full items-center gap-1.5 hover:text-accent"
                       >
                         <span

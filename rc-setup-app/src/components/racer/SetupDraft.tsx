@@ -16,7 +16,7 @@ type Sheet = { custom: true; areas: CustomArea[]; drawing: Drawing | null; value
  * Change what you changed on the car, then save it as a new version attached to the run.
  */
 export function SetupDraft({
-  carModelId,
+  carId,
   session,
   date,
   baseSetupId,
@@ -24,7 +24,7 @@ export function SetupDraft({
   onSaved,
   onCancel,
 }: {
-  carModelId: string;
+  carId: string;
   session: RunSession;
   date: string;
   baseSetupId: string | null;
@@ -47,7 +47,7 @@ export function SetupDraft({
     setSheet(null);
     setError(null);
     const ac = new AbortController();
-    fetch(`/api/racer/practice/sheet?model=${carModelId}${from ? `&from=${from}` : ""}`, { signal: ac.signal, cache: "no-store" })
+    fetch(`/api/racer/practice/sheet?car=${carId}${from ? `&from=${from}` : ""}`, { signal: ac.signal, cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d.error) return setError(d.error);
@@ -56,7 +56,7 @@ export function SetupDraft({
       })
       .catch(() => {});
     return () => ac.abort();
-  }, [carModelId, from]);
+  }, [carId, from]);
 
   const base = sheet?.custom ? sheet.values : {};
   const changed = useMemo(() => {
@@ -140,7 +140,7 @@ export function SetupDraft({
         <div className="space-y-2 rounded-md border border-line bg-surface-1 p-3 text-sm text-ink-secondary">
           <p>
             This car uses a PDF setup sheet, which can&apos;t be edited here. Update the{" "}
-            <Link href={`/models/${carModelId}`} className="text-accent">
+            <Link href={`/garage/${carId}`} className="text-accent">
               master setup
             </Link>
             , then save it as the new version for this run.

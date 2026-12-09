@@ -2,13 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { loadIntoMaster } from "@/app/models/[id]/actions";
+import { loadIntoMaster } from "@/app/garage/[id]/actions";
 import { btnDanger, btnGhost } from "./PageHeader";
 
 type V = { id: string; versionNo: number; name: string };
 
 /** Pick a saved version to compare with the master; copy single values from the sheet, or load all of it. */
-export function CompareBar({ carModelId, path, versions, current }: { carModelId: string; path: string; versions: V[]; current: string | null }) {
+export function CompareBar({ garageCarId, path, versions, current }: { garageCarId: string; path: string; versions: V[]; current: string | null }) {
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
   const [pending, start] = useTransition();
@@ -37,7 +37,7 @@ export function CompareBar({ carModelId, path, versions, current }: { carModelId
         (confirm ? (
           <>
             <span className="text-xs text-warn">Replace every master value with v{v.versionNo}&apos;s?</span>
-            <button className={btnDanger} disabled={pending} onClick={() => start(() => loadIntoMaster(carModelId, v.id))}>
+            <button className={btnDanger} disabled={pending} onClick={() => start(() => loadIntoMaster(garageCarId, v.id))}>
               {pending ? "Loading…" : "Yes, load all"}
             </button>
             <button className={btnGhost} onClick={() => setConfirm(false)}>

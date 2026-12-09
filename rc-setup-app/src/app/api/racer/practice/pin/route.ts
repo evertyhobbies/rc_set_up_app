@@ -11,6 +11,7 @@ import { templateForModel } from "@/lib/templates";
 import { readRun, ensureSessionRow, setupRefs } from "@/lib/practicePins";
 import { getRacerSettings, myTransponder } from "@/lib/racer";
 import { carsOnDate } from "@/lib/transponderCars";
+import { getGarageCar } from "@/lib/garage";
 
 export const dynamic = "force-dynamic";
 
@@ -39,29 +40,30 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, setupId: null });
   }
   // The car the chip was in on that day
-  const carModelId = (await carsOnDate(userId, date))[tx.number] ?? null;
-  if (!carModelId) return NextResponse.json({ error: "Pick the car this transponder was in that day first" }, { status: 400 });
+  const carId = (await carsOnDate(userId, date))[tx.number] ?? null;
+  const car = carId ? await getGarageCar(carId, userId) : null;
+  if (!car) return NextResponse.json({ error: "Pick the car this transponder was in that day first" }, { status: 400 });
 
   let setupId: string;
   const meta = { name: typeof b.newVersion === "string" ? b.newVersion.trim().slice(0, 80) || `Practice ${date}` : "", eventDate: date, track: settings.trackName ?? null };
   if (typeof b.newVersion === "string" && b.values && typeof b.values === "object") {
     // A new version from the sheet edited on the dashboard
-    const rows = await sheetRows(carModelId, b.values as Record<string, unknown>);
+    const rows = await sheetRows(car.chassisId, b.values as Record<string, unknown>);
     if ("error" in rows) return NextResponse.json({ error: rows.error }, { status: 400 });
-    const v = await createVersion(carModelId, meta);
+    const v = await createVersion(car.id, meta);
     if (rows.list.length) await db.insert(setupValues).values(rows.list.map((r) => ({ ...r, setupId: v.id })));
     if (b.updateMaster !== false) {
-      const master = await ensureMaster(carModelId);
+      const master = await ensureMaster(car.id);
       await db.delete(setupValues).where(eq(setupValues.setupId, master.id));
       if (rows.list.length) await db.insert(setupValues).values(rows.list.map((r) => ({ ...r, setupId: master.id })));
     }
     setupId = v.id;
   } else if (typeof b.newVersion === "string") {
-    const v = await saveVersion(carModelId, meta);
+    const v = await saveVersion(car.id, meta);
     setupId = v.id;
   } else {
     const [ref] = await setupRefs(userId, [String(b.setupId ?? "")].filter((x) => /^[0-9a-f-]{36}$/i.test(x)));
-    if (!ref || ref.carModelId !== carModelId) return NextResponse.json({ error: "That version isn't one of this car's" }, { status: 400 });
+    if (!ref || ref.carId !== car.id) return NextResponse.json({ error: "That version isn't one of this car's" }, { status: 400 });
     setupId = ref.id;
   }
 

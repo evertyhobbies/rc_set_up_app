@@ -1,68 +1,192 @@
 "use server";
 
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { carNicknames } from "@/db/schema";
-import { updateModel } from "@/app/admin/catalog/actions";
-import { canEditModel, currentUserId } from "@/lib/currentUser";
-import { isUuid, rows } from "@/lib/rows";
+import { carModels, garageCars, parts, setups, setupValues } from "@/db/schema";
+import { currentUserId, visibleTo } from "@/lib/currentUser";
+import { isUuid } from "@/lib/rows";
 
-type Res = { ok?: boolean; error?: string };
-const clean = (s: unknown, n: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+type Res = { ok?: boolean; error?: string; id?: string };
+export type CarInput = {
+  name: string;
+  carClass: string;
+  body: string;
+  notes: string;
+  chassisModelId: string;
+  motorPartId: string | null;
+  escPartId: string | null;
+};
 
-function refresh() {
+const line = (s: unknown, n: number) =>
+  String(s ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, n) || null;
+
+function refresh(id?: string) {
   revalidatePath("/garage");
-  revalidatePath("/", "layout");
+  if (id) revalidatePath(`/garage/${id}`);
+  revalidatePath("/racer");
+  revalidatePath("/settings");
 }
 
-/** Your own name and notes for a car (only you see them). */
-export async function saveCarNickname(carModelId: string, input: { nickname: string; notes: string }): Promise<Res> {
-  if (!isUuid(carModelId)) return { error: "Unknown car" };
+/** Validate a car form against what the racer can use: a visible chassis, and their own motor/ESC. */
+async function clean(userId: string, input: CarInput) {
+  const name = line(input.name, 40);
+  if (!name) return { error: "Give the car a name, e.g. 25.5 TC" } as const;
+  if (!isUuid(input.chassisModelId))
+    return { error: "Pick the chassis it's built on" } as const;
+  const [chassis] = await db
+    .select({ id: carModels.id })
+    .from(carModels)
+    .where(
+      and(eq(carModels.id, input.chassisModelId), visibleTo(carModels, userId)),
+    );
+  if (!chassis) return { error: "Pick the chassis it's built on" } as const;
+  const partIds = [input.motorPartId, input.escPartId].filter(
+    (x): x is string => !!x && isUuid(x),
+  );
+  const mine = partIds.length
+    ? await db
+        .select({ id: parts.id, category: parts.category })
+        .from(parts)
+        .where(and(eq(parts.userId, userId), inArray(parts.id, partIds)))
+    : [];
+  const okPart = (id: string | null, category: string) =>
+    id && mine.some((p) => p.id === id && p.category === category) ? id : null;
+  return {
+    values: {
+      name,
+      carClass: line(input.carClass, 40),
+      body: line(input.body, 60),
+      notes:
+        String(input.notes ?? "")
+          .trim()
+          .slice(0, 2000) || null,
+      chassisModelId: chassis.id,
+      motorPartId: okPart(input.motorPartId, "motors"),
+      escPartId: okPart(input.escPartId, "escs"),
+    },
+  } as const;
+}
+
+export async function createGarageCar(input: CarInput): Promise<Res> {
   const userId = await currentUserId();
-  const nickname = clean(input.nickname, 40) || null;
-  const notes = String(input.notes ?? "").trim().slice(0, 1000) || null;
-  await db
-    .insert(carNicknames)
-    .values({ userId, carModelId, nickname, notes })
-    .onConflictDoUpdate({ target: [carNicknames.userId, carNicknames.carModelId], set: { nickname, notes, updatedAt: new Date() } });
+  const c = await clean(userId, input);
+  if ("error" in c) return { error: c.error };
+  const [{ n }] = (
+    await db.execute(
+      sql`SELECT count(*)::int AS n FROM garage_cars WHERE user_id = ${userId}`,
+    )
+  ).rows as { n: number }[];
+  const [car] = await db
+    .insert(garageCars)
+    .values({ userId, ...c.values, sortOrder: Number(n) })
+    .returning({ id: garageCars.id });
+  refresh();
+  return { ok: true, id: car.id };
+}
+
+/** Versions a car has saved: its chassis is fixed once there are any (they use that chassis's sheet). */
+async function versionCount(carId: string) {
+  const [{ n }] = (
+    await db.execute(
+      sql`SELECT count(*)::int AS n FROM setups WHERE garage_car_id = ${carId} AND version_no IS NOT NULL`,
+    )
+  ).rows as { n: number }[];
+  return Number(n);
+}
+
+export async function updateGarageCar(
+  id: string,
+  input: CarInput,
+): Promise<Res> {
+  if (!isUuid(id)) return { error: "Unknown car" };
+  const userId = await currentUserId();
+  const [car] = await db
+    .select()
+    .from(garageCars)
+    .where(and(eq(garageCars.id, id), eq(garageCars.userId, userId)));
+  if (!car) return { error: "Unknown car" };
+  const c = await clean(userId, input);
+  if ("error" in c) return { error: c.error };
+  if (c.values.chassisModelId !== car.chassisModelId) {
+    if (await versionCount(id))
+      return {
+        error:
+          "This car has setup versions on its chassis, so the chassis can't change. Add a new car instead.",
+      };
+    // An unused master moves to the new chassis (its values belonged to the old sheet)
+    const masters = await db
+      .select({ id: setups.id })
+      .from(setups)
+      .where(eq(setups.garageCarId, id));
+    if (masters.length)
+      await db.delete(setupValues).where(
+        inArray(
+          setupValues.setupId,
+          masters.map((m) => m.id),
+        ),
+      );
+    await db
+      .update(setups)
+      .set({ carModelId: c.values.chassisModelId })
+      .where(eq(setups.garageCarId, id));
+  }
+  await db.update(garageCars).set(c.values).where(eq(garageCars.id, id));
+  refresh(id);
+  return { ok: true, id };
+}
+
+/** Remove a car that has no saved setup versions (its empty master goes with it). */
+export async function deleteGarageCar(id: string): Promise<Res> {
+  if (!isUuid(id)) return { error: "Unknown car" };
+  const userId = await currentUserId();
+  const [car] = await db
+    .select()
+    .from(garageCars)
+    .where(and(eq(garageCars.id, id), eq(garageCars.userId, userId)));
+  if (!car) return { error: "Unknown car" };
+  if (await versionCount(id))
+    return {
+      error:
+        "This car has setup versions, so it stays. Delete its versions first.",
+    };
+  const rows = await db
+    .select({ id: setups.id })
+    .from(setups)
+    .where(eq(setups.garageCarId, id));
+  if (rows.length) {
+    await db.delete(setupValues).where(
+      inArray(
+        setupValues.setupId,
+        rows.map((r) => r.id),
+      ),
+    );
+    await db.delete(setups).where(eq(setups.garageCarId, id));
+  }
+  await db.delete(garageCars).where(eq(garageCars.id, id));
   refresh();
   return { ok: true };
 }
 
-/**
- * The catalog model's details. Name, type and scale apply to every year of the model; the year and the
- * downloads page apply to this one. Only for models you can edit (yours, or any as admin).
- */
-export async function saveModelDetails(
-  carModelId: string,
-  input: { model: string; type: string; scale: string; year: number | null; downloadsUrl: string },
-): Promise<Res> {
-  if (!isUuid(carModelId) || !(await canEditModel(carModelId))) return { error: "You can't change this model" };
-  const url = clean(input.downloadsUrl, 300);
-  if (url && !/^https?:\/\/\S+\.\S+/.test(url)) return { error: "The downloads link should start with https://" };
-  const r = await updateModel(carModelId, { model: input.model, type: input.type, scale: input.scale });
-  if (r.error) return r;
-
-  const [m] = await rows<{ manufacturer: string; model_name: string | null; name: string; year: number | null; owner_id: string | null }>(sql`
-    SELECT manufacturer, model_name, name, year, owner_id FROM car_models WHERE id = ${carModelId}`);
-  const year = input.year === null ? null : Math.round(Number(input.year));
-  if (year !== m.year) {
-    if (year !== null && !(Number.isInteger(year) && year >= 1970 && year <= 2100)) return { error: "Enter a 4-digit year" };
-    const model = m.model_name ?? m.name;
-    if (year !== null) {
-      const [dupe] = await rows<{ id: string }>(sql`
-        SELECT id FROM car_models WHERE manufacturer = ${m.manufacturer} AND coalesce(model_name, name) = ${model}
-           AND year = ${year} AND owner_id IS NOT DISTINCT FROM ${m.owner_id} AND id <> ${carModelId}`);
-      if (dupe) return { error: `${m.manufacturer} ${model} ${year} already exists` };
-    }
-    await rows(sql`
-      UPDATE car_models SET year = ${year}, name = ${year === null ? model : `${model} '${String(year).slice(-2)}`}
-       WHERE id = ${carModelId}`);
-  }
-
-  await rows(sql`UPDATE car_models SET downloads_url = ${url || null} WHERE id = ${carModelId}`);
+export async function moveGarageCar(id: string, dir: -1 | 1): Promise<Res> {
+  const userId = await currentUserId();
+  const list = await db
+    .select({ id: garageCars.id })
+    .from(garageCars)
+    .where(eq(garageCars.userId, userId))
+    .orderBy(garageCars.sortOrder, garageCars.createdAt);
+  const i = list.findIndex((c) => c.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return { ok: true };
+  [list[i], list[j]] = [list[j], list[i]];
+  for (const [n, c] of list.entries())
+    await db
+      .update(garageCars)
+      .set({ sortOrder: n })
+      .where(eq(garageCars.id, c.id));
   refresh();
-  revalidatePath(`/models/${carModelId}`);
   return { ok: true };
 }

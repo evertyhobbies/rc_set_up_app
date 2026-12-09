@@ -12,7 +12,7 @@ export type Part = {
   name: string;
   details: Record<string, string>;
   qty: number;
-  carModelId: string | null;
+  carId: string | null;
   retired: boolean;
   notes: string | null;
 };
@@ -23,7 +23,7 @@ const field = input;
 const fieldAuto = `${input.replace("w-full ", "")} w-full`;
 const widths = { sm: "sm:w-32", md: "sm:w-48" } as const;
 
-const empty = (): PartInput => ({ brand: "", name: "", details: {}, qty: 1, carModelId: null, notes: "" });
+const empty = (): PartInput => ({ brand: "", name: "", details: {}, qty: 1, carId: null, notes: "" });
 
 /** One My Parts tab: add, edit, quantity, retire and delete your parts of one kind. */
 export function PartsManager({ kind, items, models, brands }: { kind: PartKind; items: Part[]; models: Model[]; brands: string[] }) {
@@ -36,7 +36,7 @@ export function PartsManager({ kind, items, models, brands }: { kind: PartKind; 
   const shown = (list: Part[]) => {
     const f = filter.trim().toLowerCase();
     return list.filter(
-      (p) => !f || [p.brand, p.name, ...Object.values(p.details), p.notes, carLabel.get(p.carModelId ?? "")].join(" ").toLowerCase().includes(f),
+      (p) => !f || [p.brand, p.name, ...Object.values(p.details), p.notes, carLabel.get(p.carId ?? "")].join(" ").toLowerCase().includes(f),
     );
   };
   const byBrand = (list: Part[]) => {
@@ -66,7 +66,7 @@ export function PartsManager({ kind, items, models, brands }: { kind: PartKind; 
             </h3>
             <ul>
               {list.map((p) => (
-                <PartRow key={p.id} p={p} kind={kind} models={models} brands={brands} car={carLabel.get(p.carModelId ?? "") ?? null} />
+                <PartRow key={p.id} p={p} kind={kind} models={models} brands={brands} car={carLabel.get(p.carId ?? "") ?? null} />
               ))}
             </ul>
           </section>
@@ -81,7 +81,7 @@ export function PartsManager({ kind, items, models, brands }: { kind: PartKind; 
           {showRetired && (
             <ul className="mt-2 overflow-hidden rounded-xl border border-line bg-surface-1 opacity-70">
               {shown(retired).map((p) => (
-                <PartRow key={p.id} p={p} kind={kind} models={models} brands={brands} car={carLabel.get(p.carModelId ?? "") ?? null} />
+                <PartRow key={p.id} p={p} kind={kind} models={models} brands={brands} car={carLabel.get(p.carId ?? "") ?? null} />
               ))}
             </ul>
           )}
@@ -187,7 +187,7 @@ function PartForm({
           </div>
         ))}
         <div className="w-full sm:w-52">
-          <select className={fieldAuto} value={v.carModelId ?? ""} onChange={(e) => set({ carModelId: e.target.value || null })} aria-label="Car">
+          <select className={fieldAuto} value={v.carId ?? ""} onChange={(e) => set({ carId: e.target.value || null })} aria-label="Car">
             <option value="">Not in a car</option>
             {models.map((m) => (
               <option key={m.id} value={m.id}>
@@ -260,7 +260,7 @@ function PartRow({ p, kind, models, brands, car }: { p: Part; kind: PartKind; mo
           kind={kind}
           models={models}
           brands={brands}
-          initial={{ brand: p.brand ?? "", name: p.name, details: p.details, qty: p.qty, carModelId: p.carModelId, notes: p.notes ?? "" }}
+          initial={{ brand: p.brand ?? "", name: p.name, details: p.details, qty: p.qty, carId: p.carId, notes: p.notes ?? "" }}
           submitLabel="Save"
           onSubmit={async (v) => {
             const r = await updatePart(p.id, kind.key, v);

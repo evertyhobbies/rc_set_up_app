@@ -2,7 +2,8 @@ import Link from "next/link";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { PracticeDashboard } from "@/components/racer/PracticeDashboard";
 import { RaceDashboard } from "@/components/racer/RaceDashboard";
-import { getRacerSettings, listTransponders, modelChoices } from "@/lib/racer";
+import { getRacerSettings, listTransponders } from "@/lib/racer";
+import { carChoices } from "@/lib/garage";
 import { currentUserId } from "@/lib/currentUser";
 import { carsOnDate } from "@/lib/transponderCars";
 
@@ -14,15 +15,15 @@ export const dynamic = "force-dynamic";
  */
 export default async function RacerPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
   const { mode = "race" } = await searchParams;
-  const [s, txs, models, userId] = await Promise.all([getRacerSettings(), listTransponders(), modelChoices(), currentUserId()]);
+  const [s, txs, models, userId] = await Promise.all([getRacerSettings(), listTransponders(), carChoices(), currentUserId()]);
   // Race mode: the car each chip is in for the event's day (practice resolves its own day)
   const carOf = mode === "practice" ? null : await carsOnDate(userId, s.eventDate);
   const carLabel = new Map(models.map((m) => [m.id, m.label]));
   const active = txs.filter((t) => t.active);
   const ready = !!(s.trackSlug && s.eventId && active.length);
   const txList = active.map((t) => {
-    const car = carOf ? carOf[t.number] ?? null : t.carModelId;
-    return { number: t.number, classLabel: t.classLabel, carModelId: car, carLabel: car ? (carLabel.get(car) ?? null) : null };
+    const car = carOf ? carOf[t.number] ?? null : t.garageCarId;
+    return { number: t.number, classLabel: t.classLabel, carId: car, carLabel: car ? (carLabel.get(car) ?? null) : null };
   });
 
   return (
