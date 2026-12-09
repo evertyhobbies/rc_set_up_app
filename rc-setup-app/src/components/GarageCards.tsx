@@ -183,6 +183,12 @@ export function GarageCards({
                     Setups
                   </Link>
                   <Link
+                    href={`/garage/${c.id}/summary`}
+                    className="rounded-md border border-accent/50 px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent/10"
+                  >
+                    Summary
+                  </Link>
+                  <Link
                     href={`/files#${c.chassisModelId}`}
                     className="rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40"
                   >
