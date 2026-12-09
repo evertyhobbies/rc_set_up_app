@@ -79,3 +79,15 @@ export async function carChoices(userId?: string) {
     label: carLabel(c),
   }));
 }
+
+/** The racer's first car on a chassis (for the model admin pages' "open master" links), or null. */
+export async function firstCarOn(chassisModelId: string, userId?: string) {
+  const uid = userId ?? (await currentUserId());
+  const [c] = await db
+    .select({ id: garageCars.id })
+    .from(garageCars)
+    .where(and(eq(garageCars.chassisModelId, chassisModelId), eq(garageCars.userId, uid)))
+    .orderBy(asc(garageCars.sortOrder), asc(garageCars.createdAt))
+    .limit(1);
+  return c?.id ?? null;
+}

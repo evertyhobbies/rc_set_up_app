@@ -6,6 +6,7 @@ import { carModels, modelFiles, summarySlots } from "@/db/schema";
 import { rows, isUuid } from "@/lib/rows";
 import { templateForModel } from "@/lib/templates";
 import { ensureMaster } from "@/lib/modelSetups";
+import { firstCarOn } from "@/lib/garage";
 import { suggestSlots, type Slot, type Zone } from "@/lib/summarySlots";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { SheetImporter } from "@/components/SheetImporter";
@@ -34,7 +35,9 @@ export default async function AdminModelPage({
   if (!model || !(await canEditModel(model.id))) notFound();
 
   const template = await templateForModel(model.id);
-  const master = await ensureMaster(model.id);
+  // Your master setup on this chassis, through your first garage car built on it (if any)
+  const carId = await firstCarOn(model.id);
+  const master = carId ? await ensureMaster(carId) : null;
   const path = `/admin/models/${id}`;
 
   const [boxes, slots, files, drawing] = await Promise.all([
@@ -54,7 +57,11 @@ export default async function AdminModelPage({
         back="/admin"
         eyebrow={`${model.carClass}${model.scale ? ` · ${model.scale}` : ""}`}
         title={`${model.manufacturer} ${model.name}`}
-        right={<Link href={`/models/${model.id}`} className={btnPrimary}>Open master setup</Link>}
+        right={
+          <Link href={carId ? `/garage/${carId}` : "/garage?add=1"} className={btnPrimary}>
+            {carId ? "Open my car's setups" : "Add a car on this chassis"}
+          </Link>
+        }
       />
 
       {/* 1. Setup sheet = the template */}
@@ -98,7 +105,7 @@ export default async function AdminModelPage({
             <SheetImporter
               templateId={template.id}
               defaultName={`${model.manufacturer} ${model.name} setup sheet`}
-              setups={[{ id: master.id, name: "Master" }]}
+              setups={master ? [{ id: master.id, name: "Master" }] : []}
               doneHref={path}
             />
             {hasSheet && <Link href={path} className={`${btnGhost} mt-3 inline-block`}>Cancel</Link>}

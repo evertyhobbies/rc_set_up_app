@@ -9,6 +9,7 @@ import { templateForModel } from "@/lib/templates";
 import { loadCustomAreas } from "@/lib/customSheet";
 import { getDrawing } from "@/lib/drawing";
 import { ensureMaster } from "@/lib/modelSetups";
+import { firstCarOn } from "@/lib/garage";
 import { PageHeader, btnPrimary } from "@/components/PageHeader";
 import { CustomSheet } from "@/components/CustomSheet";
 import { DrawingEditor } from "@/components/DrawingEditor";
@@ -23,7 +24,8 @@ export default async function SheetBuilderPage({ params }: { params: Promise<{ i
   if (!model || !(await canEditModel(model.id))) notFound();
   const template = await templateForModel(model.id);
   if (!template.custom) redirect(`/admin/models/${id}`);
-  const [areas, drawing, master] = await Promise.all([loadCustomAreas(template.id), getDrawing(model.id), ensureMaster(model.id)]);
+  const carId = await firstCarOn(model.id);
+  const [areas, drawing, master] = await Promise.all([loadCustomAreas(template.id), getDrawing(model.id), carId ? ensureMaster(carId) : null]);
   const count = areas.reduce((n, a) => n + a.fields.length, 0);
 
   return (
@@ -34,8 +36,8 @@ export default async function SheetBuilderPage({ params }: { params: Promise<{ i
         title="Custom setup sheet"
         sub="Laid out the way the Summary shows it. Changes save as you go."
         right={
-          <Link href={`/models/${id}/setups/${master.id}?view=summary`} className={btnPrimary}>
-            Done · open master
+          <Link href={master ? `/garage/${carId}/setups/${master.id}?view=summary` : `/admin/models/${id}`} className={btnPrimary}>
+            {master ? "Done · open master" : "Done"}
           </Link>
         }
       />
