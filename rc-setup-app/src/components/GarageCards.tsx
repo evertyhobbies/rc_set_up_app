@@ -96,6 +96,15 @@ export function GarageCards({
               />
             ) : (
               <>
+                {c.photoV && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={`/api/garage/${c.id}/photo?v=${c.photoV}`}
+                    alt={c.name}
+                    className="-mx-5 -mt-5 mb-4 aspect-[16/9] w-[calc(100%+2.5rem)] max-w-none rounded-t-xl border-b border-line object-cover"
+                    loading="lazy"
+                  />
+                )}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-xs text-ink-muted">

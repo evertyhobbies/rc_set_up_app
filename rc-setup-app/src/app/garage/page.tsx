@@ -25,6 +25,7 @@ type Row = {
   latest_date: string | null;
   files: number;
   transponders: { number: string; alias: string | null }[] | null;
+  photo_v: number | null;
 };
 
 /** Your cars: each a name/class on a catalog chassis, with its setups, chips and manuals. */
@@ -46,6 +47,7 @@ export default async function GaragePage({
              (SELECT to_char(s.event_date, 'Mon DD, YYYY') FROM setups s
                WHERE s.garage_car_id = g.id AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest_date,
              (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id) AS files,
+             (SELECT (extract(epoch FROM p.updated_at) * 1000)::bigint FROM car_photos p WHERE p.garage_car_id = g.id) AS photo_v,
              (SELECT json_agg(json_build_object('number', t.number, 'alias', t.class_label) ORDER BY t.sort_order)
                 FROM transponders t WHERE t.garage_car_id = g.id AND t.user_id = ${userId}) AS transponders
         FROM garage_cars g
@@ -90,6 +92,7 @@ export default async function GaragePage({
     files: c.files,
     downloadsUrl: c.downloads_url,
     transponders: c.transponders ?? [],
+    photoV: c.photo_v === null ? null : Number(c.photo_v),
   }));
 
   return (
