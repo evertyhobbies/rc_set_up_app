@@ -1,5 +1,6 @@
 // Electronics, Tires and Body blocks on the Summary. Shared by server and client.
 import type { GearingConfig } from "./gearing";
+import type { PickOption } from "./catalogPicks";
 
 export type BlockKey = "electronics" | "tires" | "body";
 /** part: picked from My Parts (any text allowed); carDefault: shown when blank, from the garage car */
@@ -197,8 +198,8 @@ export type SummaryExtras = {
   blocks: BlocksConfig;
   /** Values switched off within shown blocks */
   off: BlocksOff;
-  /** My Parts names by category, for the part pickers */
-  parts: Record<string, string[]>;
+  /** Suggestions by part category (catalog + My Parts) for the part pickers and matching sheet boxes */
+  picks: Record<string, PickOption[]>;
   /** The garage car's motor, ESC and body, shown when a setup leaves them blank */
   carDefaults: Partial<Record<"motor" | "esc" | "body", string>>;
 };

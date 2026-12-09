@@ -30,6 +30,7 @@ import { getGarageCar } from "@/lib/garage";
 import { loadExtras } from "@/lib/summaryExtras";
 import { hasExtras, type SummaryExtras } from "@/lib/summaryBlocks";
 import { SummaryExtrasView, WithExtras } from "@/components/SummaryBlocks";
+import { PickLists } from "@/components/PickLists";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +101,8 @@ export default async function ModelSetupPage({
     <main
       className={`mx-auto min-h-screen bg-surface-0 px-4 py-6 ${view === "sheet" ? "max-w-[1500px]" : view === "summary" && hasExtras(extras) ? "max-w-6xl" : "max-w-3xl"}`}
     >
+      {/* Catalog suggestions for shock oil, springs, diff… boxes (custom sheets add their own) */}
+      {!template.custom && <PickLists picks={extras.picks} />}
       <PageHeader
         back={`/garage/${id}`}
         eyebrow={`${car.name} · ${model.manufacturer} ${model.name}`}
