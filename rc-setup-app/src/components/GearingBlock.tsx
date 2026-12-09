@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { saveValue } from "@/app/cars/[carId]/setups/[setupId]/actions";
 import { finalDrive, type GearingConfig } from "@/lib/gearing";
 import { valueKey, type SheetValues } from "@/lib/sheetValues";
@@ -36,16 +36,24 @@ export function GearingBlock({
     internal: read(values, "internal"),
   });
   const [, start] = useTransition();
-  useEffect(
-    () =>
-      setLocal({
-        pinion: read(values, "pinion"),
-        spur: read(values, "spur"),
-        internal: read(values, "internal"),
-      }),
+  // Values saved but not yet back from the server keep what was typed (a refresh mid-save mustn't undo them)
+  const pending = useRef(new Map<Key, string>());
+  useEffect(() => {
+    const server = {
+      pinion: read(values, "pinion"),
+      spur: read(values, "spur"),
+      internal: read(values, "internal"),
+    };
+    setLocal((l) => {
+      const next = { ...server };
+      for (const [k, v] of pending.current) {
+        if (server[k] === v) pending.current.delete(k);
+        else next[k] = l[k];
+      }
+      return next;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [values, config],
-  );
+  }, [values, config]);
 
   const fdr = finalDrive(
     local.spur,
@@ -66,6 +74,7 @@ export function GearingBlock({
     const v = raw.trim().replace(",", ".").slice(0, 12);
     if (v === read(values, k) && v === local[k]) return;
     setLocal((l) => ({ ...l, [k]: v }));
+    pending.current.set(k, v);
     if (onCommit) onCommit(config[k], v);
     else if (setupId) start(() => saveValue(setupId, config[k], null, v, path));
   };

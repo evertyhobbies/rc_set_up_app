@@ -9,6 +9,7 @@ import { loadCustomAreas } from "@/lib/customSheet";
 import { wheelsOf } from "@/lib/customAreas";
 import { templateForModel } from "@/lib/templates";
 import { parseGearing } from "@/lib/gearing";
+import { extraFieldIds, parseBlocks } from "@/lib/summaryBlocks";
 import { readRun, ensureSessionRow, setupRefs } from "@/lib/practicePins";
 import { getRacerSettings, myTransponder } from "@/lib/racer";
 import { carsOnDate } from "@/lib/transponderCars";
@@ -89,12 +90,11 @@ async function sheetRows(carModelId: string, values: Record<string, unknown>) {
       allowed.set(f.id, ws.length ? ws : [""]);
     }
   // The Gearing block's values too
-  const g = parseGearing(template.gearing);
-  if (g) for (const id of [g.pinion, g.spur, g.internal]) allowed.set(id, [""]);
+  for (const id of extraFieldIds({ gearing: parseGearing(template.gearing), blocks: parseBlocks(template.blocks) })) allowed.set(id, [""]);
   const list: { fieldId: string; corner: Corner | null; value: string }[] = [];
   for (const [k, raw] of Object.entries(values).slice(0, 500)) {
     const [fieldId, corner = ""] = k.split("|");
-    const value = String(raw ?? "").trim().slice(0, 40);
+    const value = String(raw ?? "").trim().slice(0, 120);
     if (!value) continue;
     if (!allowed.get(fieldId)?.includes(corner as Corner | "")) continue;
     list.push({ fieldId, corner: (corner || null) as Corner | null, value });

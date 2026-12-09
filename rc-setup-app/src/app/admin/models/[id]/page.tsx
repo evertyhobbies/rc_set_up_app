@@ -9,6 +9,8 @@ import { ensureMaster } from "@/lib/modelSetups";
 import { firstCarOn } from "@/lib/garage";
 import { parseGearing } from "@/lib/gearing";
 import { GearingSettings } from "@/components/GearingSettings";
+import { SummaryBlockSettings } from "@/components/SummaryBlockSettings";
+import { BLOCK_KEYS, parseBlocks } from "@/lib/summaryBlocks";
 import { suggestSlots, type Slot, type Zone } from "@/lib/summarySlots";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { SheetImporter } from "@/components/SheetImporter";
@@ -51,6 +53,11 @@ export default async function AdminModelPage({
     getDrawing(model.id),
   ]);
   const hasSheet = !!template.sheetName && boxes.length > 0;
+  // Which sheet box holds each field (for the summary blocks' "box on the sheet" pickers)
+  const fieldBoxes = new Map(
+    (await rows<{ field_id: string; pdf_field: string }>(sql`
+      SELECT DISTINCT ON (field_id) field_id, pdf_field FROM sheet_widgets WHERE template_id = ${template.id} AND field_id IS NOT NULL`)).map((r) => [r.field_id, r.pdf_field]),
+  );
   const current: Slot[] = slots.map((s) => ({ zone: s.zone as Zone, pdfField: s.pdfField, label: s.label, unit: s.unit }));
 
   return (
@@ -132,6 +139,17 @@ export default async function AdminModelPage({
             boxes={template.custom ? [] : boxes.map((b) => ({ name: b.pdf_field, label: b.label }))}
             initial={await gearingInitial(template.id, template.gearing)}
           />
+          {BLOCK_KEYS.map((k) => (
+            <div key={k} className="mt-3">
+              <SummaryBlockSettings
+                templateId={template.id}
+                path={path}
+                block={k}
+                boxes={template.custom ? [] : boxes.map((b) => ({ name: b.pdf_field, label: b.label }))}
+                initial={blockInitial(parseBlocks(template.blocks)[k], fieldBoxes)}
+              />
+            </div>
+          ))}
         </div>
         {template.custom ? (
           <p className="text-sm text-ink-muted">
@@ -181,4 +199,10 @@ async function gearingInitial(templateId: string, raw: unknown) {
      WHERE template_id = ${templateId} AND field_id IN (${g.pinion}, ${g.spur}, ${g.internal})`);
   const box = (id: string) => ws.find((w) => w.field_id === id)?.pdf_field ?? "";
   return { show: true, pinionBox: box(g.pinion), spurBox: box(g.spur), internalBox: box(g.internal), internalDefault: g.internalDefault ? String(g.internalDefault) : "" };
+}
+
+/** A summary block's starting form: shown or not, and the sheet box (if any) behind each value. */
+function blockInitial(ids: Record<string, string> | undefined, fieldBoxes: Map<string, string>) {
+  if (!ids) return { show: false, boxes: {} };
+  return { show: true, boxes: Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, fieldBoxes.get(id) ?? ""])) };
 }

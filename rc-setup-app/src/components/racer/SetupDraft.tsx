@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CustomSheet } from "@/components/CustomSheet";
-import type { GearingConfig } from "@/lib/gearing";
+import type { SummaryExtras } from "@/lib/summaryBlocks";
 import type { CustomArea } from "@/lib/customAreas";
 import type { Drawing } from "@/lib/drawing";
 import type { RunSession } from "@/lib/practicePinTypes";
@@ -11,7 +11,7 @@ import type { SetupRef } from "@/lib/practicePinTypes";
 import type { SheetValues } from "@/lib/sheetValues";
 
 type Sheet =
-  | { custom: true; areas: CustomArea[]; drawing: Drawing | null; values: SheetValues; base: { id: string; label: string } | null; gearing?: GearingConfig | null }
+  | { custom: true; areas: CustomArea[]; drawing: Drawing | null; values: SheetValues; base: { id: string; label: string } | null; extras?: SummaryExtras | null }
   | { custom: false };
 
 /**
@@ -166,7 +166,7 @@ export function SetupDraft({
             values={sheet.values}
             compare={{ label: baseShort, values: sheet.values }}
             onValuesChange={setDraft}
-            gearing={sheet.gearing ?? null}
+            extras={sheet.extras ?? null}
           />
         </>
       )}
