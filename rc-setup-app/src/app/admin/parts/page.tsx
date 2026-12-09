@@ -36,7 +36,7 @@ export default async function MyPartsPage({ searchParams }: { searchParams: Prom
   return (
     <main className="mx-auto min-h-screen max-w-4xl px-5 py-8">
       <PageHeader title="My Parts" eyebrow="App setup" back="/admin" sub="Optional: setups already suggest everything in the parts catalog (App setup → Parts catalog). Add parts here to keep count of what you own. Private to you." />
-      <nav className="mb-5 flex gap-1 overflow-x-auto rounded-lg border border-line bg-surface-1 p-1" aria-label="Part types">
+      <nav className="mb-5 flex flex-wrap gap-1 rounded-lg border border-line bg-surface-1 p-1" aria-label="Part types">
         {PART_KINDS.map((k) => (
           <Link
             key={k.key}
