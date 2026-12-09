@@ -96,15 +96,6 @@ export function GarageCards({
               />
             ) : (
               <>
-                {c.photoV && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={`/api/garage/${c.id}/photo?v=${c.photoV}`}
-                    alt={c.name}
-                    className="-mx-5 -mt-5 mb-4 aspect-[16/9] w-[calc(100%+2.5rem)] max-w-none rounded-t-xl border-b border-line object-cover"
-                    loading="lazy"
-                  />
-                )}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-xs text-ink-muted">
@@ -126,63 +117,85 @@ export function GarageCards({
                   </button>
                 </div>
 
-                {(c.motor || c.esc) && (
-                  <div className="mt-2 text-xs text-ink-secondary">
-                    {[c.motor && `Motor: ${c.motor}`, c.esc && `ESC: ${c.esc}`]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </div>
-                )}
-                {c.notes && (
-                  <p className="mt-2 whitespace-pre-line text-xs text-ink-secondary">
-                    {c.notes}
-                  </p>
-                )}
+                <div
+                  className={
+                    c.photoV
+                      ? "mt-1 grid grid-cols-[minmax(0,1fr)_34%] gap-4"
+                      : ""
+                  }
+                >
+                  <div className="min-w-0">
+                    {(c.motor || c.esc) && (
+                      <div className="mt-2 break-words text-xs text-ink-secondary">
+                        {[
+                          c.motor && `Motor: ${c.motor}`,
+                          c.esc && `ESC: ${c.esc}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    )}
+                    {c.notes && (
+                      <p className="mt-2 whitespace-pre-line text-xs text-ink-secondary">
+                        {c.notes}
+                      </p>
+                    )}
 
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {c.transponders.map((t) => (
-                    <span
-                      key={t.number}
-                      className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs text-ink-secondary"
-                    >
-                      <span className="font-mono text-ink-primary">
-                        {t.number}
-                      </span>
-                      {t.alias ? ` · ${t.alias}` : ""}
-                    </span>
-                  ))}
-                  {!c.transponders.length && (
-                    <span className="text-xs text-ink-muted">
-                      No transponder in it now
-                    </span>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {c.transponders.map((t) => (
+                        <span
+                          key={t.number}
+                          className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs text-ink-secondary"
+                        >
+                          <span className="font-mono text-ink-primary">
+                            {t.number}
+                          </span>
+                          {t.alias ? ` · ${t.alias}` : ""}
+                        </span>
+                      ))}
+                      {!c.transponders.length && (
+                        <span className="text-xs text-ink-muted">
+                          No transponder in it now
+                        </span>
+                      )}
+                    </div>
+
+                    <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                      <div>
+                        <dt className="text-[10px] uppercase tracking-wide text-ink-muted">
+                          Setup versions
+                        </dt>
+                        <dd className="text-ink-primary">{c.versions}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[10px] uppercase tracking-wide text-ink-muted">
+                          Chassis files
+                        </dt>
+                        <dd className="text-ink-primary">{c.files}</dd>
+                      </div>
+                      {c.latest && (
+                        <div className="col-span-2">
+                          <dt className="text-[10px] uppercase tracking-wide text-ink-muted">
+                            Latest version
+                          </dt>
+                          <dd className="truncate text-ink-secondary">
+                            {c.latest}
+                            {c.latestDate ? ` · ${c.latestDate}` : ""}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  </div>
+                  {c.photoV && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={`/api/garage/${c.id}/photo?v=${c.photoV}`}
+                      alt={c.name}
+                      className="mt-2 aspect-[4/5] w-full rounded-lg border border-line object-cover"
+                      loading="lazy"
+                    />
                   )}
                 </div>
-
-                <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <dt className="text-[10px] uppercase tracking-wide text-ink-muted">
-                      Setup versions
-                    </dt>
-                    <dd className="text-ink-primary">{c.versions}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-[10px] uppercase tracking-wide text-ink-muted">
-                      Chassis files
-                    </dt>
-                    <dd className="text-ink-primary">{c.files}</dd>
-                  </div>
-                  {c.latest && (
-                    <div className="col-span-2">
-                      <dt className="text-[10px] uppercase tracking-wide text-ink-muted">
-                        Latest version
-                      </dt>
-                      <dd className="truncate text-ink-secondary">
-                        {c.latest}
-                        {c.latestDate ? ` · ${c.latestDate}` : ""}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
 
                 <div className="mt-auto flex flex-wrap gap-2 pt-5">
                   <Link

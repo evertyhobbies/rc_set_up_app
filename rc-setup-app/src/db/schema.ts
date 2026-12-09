@@ -590,5 +590,8 @@ export const carPhotos = pgTable("car_photos", {
   contentType: text("content_type").notNull(),
   width: integer("width").notNull(),
   height: integer("height").notNull(),
+  // The full photo the crop was taken from (to crop again later)
+  original: text("original"),
+  originalType: text("original_type"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
