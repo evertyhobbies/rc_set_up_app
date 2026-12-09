@@ -22,6 +22,8 @@ import type { Drawing } from "@/lib/drawing";
 import { valueKey, type SheetValues } from "@/lib/sheetValues";
 import { ModelDrawing } from "./ModelDrawing";
 import { SummaryExtrasView, WithExtras } from "./SummaryBlocks";
+import { PickLists } from "./PickLists";
+import { pickCategoryFor, pickListId } from "@/lib/catalogPicks";
 import { hasExtras, type SummaryExtras } from "@/lib/summaryBlocks";
 import { TouringChassis, TOURING_VIEWBOX } from "./outlines/TouringChassis";
 import { btnGhost, btnPrimary, input } from "./PageHeader";
@@ -207,21 +209,24 @@ export function CustomSheet({
 
   if (mode !== "build")
     return (
-      <WithExtras
-        main={board}
-        stack={stackExtras}
-        side={
-          hasExtras(extras) ? (
-            <SummaryExtrasView
-              extras={extras!}
-              values={values}
-              editable={mode === "edit"}
-              compare={compare}
-              onCommit={(fieldId, v) => commit(fieldId, null, v)}
-            />
-          ) : null
-        }
-      />
+      <>
+        {mode === "edit" && extras && <PickLists picks={extras.picks} />}
+        <WithExtras
+          main={board}
+          stack={stackExtras}
+          side={
+            hasExtras(extras) ? (
+              <SummaryExtrasView
+                extras={extras!}
+                values={values}
+                editable={mode === "edit"}
+                compare={compare}
+                onCommit={(fieldId, v) => commit(fieldId, null, v)}
+              />
+            ) : null
+          }
+        />
+      </>
     );
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -259,6 +264,8 @@ function Cell({
         ? "items-start text-left"
         : "items-end text-right";
   const name = `${field.label}${corner ? ` ${corner}` : ""}`;
+  // Shock oil, springs, diff… suggest catalog values
+  const pick = pickCategoryFor(field.label);
   const box =
     "w-full max-w-[96px] rounded bg-field px-1.5 py-0.5 font-mono text-[14px] text-field-ink outline-none focus:ring-2 focus:ring-accent";
 
@@ -292,7 +299,8 @@ function Cell({
             className={`${box} ${align === "center" ? "text-center" : align === "end" ? "text-right" : ""}`}
             value={draft}
             inputMode={field.type === "number" ? "decimal" : "text"}
-            onChange={(e) => setDraft(e.target.value.slice(0, 40))}
+            list={pick ? pickListId(pick) : undefined}
+            onChange={(e) => setDraft(e.target.value.slice(0, 80))}
             onBlur={() => onCommit(draft.trim())}
             onKeyDown={(e) =>
               e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()

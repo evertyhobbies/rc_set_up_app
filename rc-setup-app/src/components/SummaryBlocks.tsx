@@ -36,7 +36,6 @@ export function SummaryExtrasView({
             key={k}
             block={k}
             ids={extras.blocks[k]!}
-            parts={extras.parts}
             carDefaults={extras.carDefaults}
             off={extras.off[k] ?? []}
             {...common}
@@ -74,7 +73,6 @@ export function WithExtras({
 function SummaryBlock({
   block,
   ids,
-  parts,
   carDefaults,
   off,
   values,
@@ -86,7 +84,6 @@ function SummaryBlock({
 }: Common & {
   block: BlockKey;
   ids: Record<string, string>;
-  parts: SummaryExtras["parts"];
   carDefaults: SummaryExtras["carDefaults"];
   off: string[];
 }) {
@@ -128,7 +125,7 @@ function SummaryBlock({
     const was = compare ? read(compare.values, f) : null;
     const changed = was !== null && was !== local[f.key];
     const wide = f.kind !== "number";
-    const listId = f.part ? `parts-${block}-${f.key}` : undefined;
+    const listId = f.part ? `catpick-${f.part}` : undefined;
     return (
       <label
         key={f.key}
@@ -157,13 +154,6 @@ function SummaryBlock({
                 e.key === "Enter" && (e.target as HTMLInputElement).blur()
               }
             />
-            {listId && (
-              <datalist id={listId}>
-                {(parts[f.part!] ?? []).map((p) => (
-                  <option key={p} value={p} />
-                ))}
-              </datalist>
-            )}
           </>
         ) : (
           <span

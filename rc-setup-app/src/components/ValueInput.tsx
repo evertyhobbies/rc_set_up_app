@@ -1,5 +1,6 @@
 "use client";
 
+import { pickCategoryFor, pickListId } from "@/lib/catalogPicks";
 import { useState, useTransition } from "react";
 import { RenderField } from "@/lib/getSetupData";
 import { saveValue } from "@/app/cars/[carId]/setups/[setupId]/actions";
@@ -22,7 +23,9 @@ export function ValueInput({
   size?: "lg" | "sm";
 }) {
   const raw = corner ? field.values[corner] : field.values.value;
-  const [value, setValue] = useState(raw === null || raw === undefined ? "" : String(raw));
+  const [value, setValue] = useState(
+    raw === null || raw === undefined ? "" : String(raw),
+  );
   const [isPending, startTransition] = useTransition();
 
   function commit(next: string) {
@@ -33,6 +36,10 @@ export function ValueInput({
   }
 
   const displayLabel = label ?? field.label;
+  // Shock oil, springs, diff… suggest catalog values (needs a text box, as "C2.6" isn't a number)
+  const pick = pickCategoryFor(field.label);
+  const list = pick ? pickListId(pick) : undefined;
+  const boxType = field.type === "number" && !pick ? "number" : "text";
 
   // On/off box imported from a PDF sheet — stores the PDF's "on" value or nothing
   if (field.type === "checkbox") {
@@ -50,7 +57,9 @@ export function ValueInput({
     );
     return stacked ? (
       <div className="flex flex-col items-center gap-0.5">
-        <span className="text-[11px] font-medium text-accent">{displayLabel}</span>
+        <span className="text-[11px] font-medium text-accent">
+          {displayLabel}
+        </span>
         {toggle}
       </div>
     ) : (
@@ -69,7 +78,9 @@ export function ValueInput({
 
     return (
       <div className="flex flex-col items-center gap-0.5">
-        <span className={`${labelTextClass} font-medium text-accent`}>{displayLabel}</span>
+        <span className={`${labelTextClass} font-medium text-accent`}>
+          {displayLabel}
+        </span>
         {field.type === "select" ? (
           <select
             value={value}
@@ -86,16 +97,22 @@ export function ValueInput({
         ) : (
           <span className="flex items-baseline gap-1">
             <input
-              type={field.type === "number" ? "number" : "text"}
+              type={boxType}
+              list={list}
               inputMode={field.type === "number" ? "decimal" : "text"}
               value={value}
               placeholder="—"
               onChange={(e) => setValue(e.target.value)}
               onBlur={(e) => commit(e.target.value)}
               className={stackedInputClass}
-              style={{ opacity: isPending ? 0.6 : 1, width: `${Math.max(value.length, 2) + 3}ch` }}
+              style={{
+                opacity: isPending ? 0.6 : 1,
+                width: `${Math.max(value.length, 2) + 3}ch`,
+              }}
             />
-            {field.unit && <span className="text-xs text-ink-muted">{field.unit}</span>}
+            {field.unit && (
+              <span className="text-xs text-ink-muted">{field.unit}</span>
+            )}
           </span>
         )}
       </div>
@@ -124,7 +141,8 @@ export function ValueInput({
           </select>
         ) : (
           <input
-            type={field.type === "number" ? "number" : "text"}
+            type={boxType}
+            list={list}
             inputMode={field.type === "number" ? "decimal" : "text"}
             value={value}
             placeholder="—"
@@ -134,7 +152,9 @@ export function ValueInput({
             style={{ opacity: isPending ? 0.6 : 1 }}
           />
         )}
-        {field.unit && <span className="text-[11px] text-ink-muted">{field.unit}</span>}
+        {field.unit && (
+          <span className="text-[11px] text-ink-muted">{field.unit}</span>
+        )}
       </span>
     </div>
   );

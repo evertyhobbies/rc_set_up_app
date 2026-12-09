@@ -1,8 +1,14 @@
 "use client";
 
+import { pickCategoryFor, pickListId } from "@/lib/catalogPicks";
 import { useState, useTransition, type CSSProperties } from "react";
 import { saveValue } from "@/app/cars/[carId]/setups/[setupId]/actions";
-import { valueKey, cornersFor, displayValue, type SheetValues } from "@/lib/sheetValues";
+import {
+  valueKey,
+  cornersFor,
+  displayValue,
+  type SheetValues,
+} from "@/lib/sheetValues";
 
 export type SheetWidget = {
   id: string;
@@ -30,7 +36,6 @@ export type SheetWidget = {
 
 export type SheetPage = { pageIndex: number; width: number; height: number };
 
-
 export function SheetView({
   templateId,
   pages,
@@ -57,18 +62,25 @@ export function SheetView({
 
   return (
     <div>
-      <div className={`mb-3 flex items-center gap-3 ${readOnly ? "hidden" : ""}`}>
+      <div
+        className={`mb-3 flex items-center gap-3 ${readOnly ? "hidden" : ""}`}
+      >
         <button
           onClick={() => setLocked(!locked)}
           className="rounded-md border border-line bg-surface-1 px-3 py-1.5 text-xs font-medium text-ink-primary hover:border-accent/40"
         >
           {locked ? "🔒 Locked" : "✏️ Editing"}
         </button>
-        <span className="font-mono text-[11px] text-ink-muted">{pending ? "Saving…" : "Saved"}</span>
+        <span className="font-mono text-[11px] text-ink-muted">
+          {pending ? "Saving…" : "Saved"}
+        </span>
       </div>
       <div className="space-y-4">
         {pages.map((p) => (
-          <div key={p.pageIndex} className="overflow-x-auto rounded-md border border-line bg-white">
+          <div
+            key={p.pageIndex}
+            className="overflow-x-auto rounded-md border border-line bg-white"
+          >
             <div
               className={`sheet-page relative min-w-[900px] ${locked ? "sheet-locked" : ""}`}
               style={{ aspectRatio: `${p.width} / ${p.height}` }}
@@ -105,9 +117,12 @@ export function useSaver(
   setupId: string,
   path: string,
   setValues: (fn: (v: SheetValues) => SheetValues) => void,
-  start: (fn: () => Promise<void>) => void
+  start: (fn: () => Promise<void>) => void,
 ) {
-  return (w: Pick<SheetWidget, "fieldId" | "corner" | "axle">, value: string) => {
+  return (
+    w: Pick<SheetWidget, "fieldId" | "corner" | "axle">,
+    value: string,
+  ) => {
     if (!w.fieldId) return;
     const corners = cornersFor(w);
     setValues((v) => {
@@ -116,7 +131,8 @@ export function useSaver(
       return next;
     });
     start(async () => {
-      for (const c of corners) await saveValue(setupId, w.fieldId!, c, value, path);
+      for (const c of corners)
+        await saveValue(setupId, w.fieldId!, c, value, path);
     });
   };
 }
@@ -137,7 +153,10 @@ export function Box({
   const [draft, setDraft] = useState(value);
   const [focused, setFocused] = useState(false);
   const heightPts = w.h * page.height;
-  const fontPts = w.fontSize && w.fontSize > 0 ? Math.min(w.fontSize, heightPts * 0.85) : Math.min(heightPts * 0.68, 11);
+  const fontPts =
+    w.fontSize && w.fontSize > 0
+      ? Math.min(w.fontSize, heightPts * 0.85)
+      : Math.min(heightPts * 0.68, 11);
   const style: CSSProperties = {
     left: `${w.x * 100}%`,
     top: `${w.y * 100}%`,
@@ -158,7 +177,11 @@ export function Box({
         title={title}
         className={`${cls} sheet-mark`}
         disabled={readOnly}
-        style={{ ...style, fontSize: `${((heightPts * 0.9) / page.width) * 100}cqw`, padding: 0 }}
+        style={{
+          ...style,
+          fontSize: `${((heightPts * 0.9) / page.width) * 100}cqw`,
+          padding: 0,
+        }}
         onClick={() => onSave(on ? "" : onValue)}
       >
         {on ? (w.kind === "radio" ? "●" : "✓") : ""}
@@ -167,17 +190,30 @@ export function Box({
   }
   if (w.kind === "choice") {
     return (
-      <select title={title} className={cls} style={style} value={value} disabled={readOnly} onChange={(e) => onSave(e.target.value)}>
+      <select
+        title={title}
+        className={cls}
+        style={style}
+        value={value}
+        disabled={readOnly}
+        onChange={(e) => onSave(e.target.value)}
+      >
         <option value="" />
         {w.options?.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
         ))}
-        {value && !w.options?.some((o) => o.value === value) && <option value={value}>{value}</option>}
+        {value && !w.options?.some((o) => o.value === value) && (
+          <option value={value}>{value}</option>
+        )}
       </select>
     );
   }
+  const pick = pickCategoryFor(w.label) ?? pickCategoryFor(w.pdfField);
   const common = {
     title,
+    list: pick && !w.multiline ? pickListId(pick) : undefined,
     className: cls,
     style,
     readOnly,
