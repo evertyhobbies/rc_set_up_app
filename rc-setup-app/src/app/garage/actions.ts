@@ -190,3 +190,27 @@ export async function moveGarageCar(id: string, dir: -1 | 1): Promise<Res> {
   refresh();
   return { ok: true };
 }
+
+/** Save the garage's card order (the ids in the order to show them). Only the racer's own cars. */
+export async function setGarageOrder(ids: string[]): Promise<Res> {
+  const userId = await currentUserId();
+  const mine = await db
+    .select({ id: garageCars.id })
+    .from(garageCars)
+    .where(eq(garageCars.userId, userId))
+    .orderBy(garageCars.sortOrder, garageCars.createdAt);
+  const own = new Set(mine.map((c) => c.id));
+  const wanted = ids.filter((id, i) => own.has(id) && ids.indexOf(id) === i);
+  // Cars missing from the list (added in another tab) keep their place at the end
+  const order = [
+    ...wanted,
+    ...mine.map((c) => c.id).filter((id) => !wanted.includes(id)),
+  ];
+  for (const [n, id] of order.entries())
+    await db
+      .update(garageCars)
+      .set({ sortOrder: n })
+      .where(and(eq(garageCars.id, id), eq(garageCars.userId, userId)));
+  refresh();
+  return { ok: true };
+}
