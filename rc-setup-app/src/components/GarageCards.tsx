@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { setGarageOrder } from "@/app/garage/actions";
 import {
   GarageCarEditor,
   type ChassisChoice,
@@ -41,6 +42,74 @@ export function GarageCards({
 }) {
   const [adding, setAdding] = useState(startAdding || cars.length === 0);
   const [editing, setEditing] = useState<string | null>(null);
+
+  // Card order: drag a card by its grip (mouse or touch) or move it with the arrow keys; saved on drop
+  const ids = cars.map((c) => c.id).join(",");
+  const [order, setOrder] = useState(() => cars.map((c) => c.id));
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const before = useRef<string[]>([]);
+  useEffect(() => {
+    if (!dragging) setOrder(ids ? ids.split(",") : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids]);
+  const byId = new Map(cars.map((c) => [c.id, c]));
+  const shown = [
+    ...order.map((id) => byId.get(id)).filter((c): c is CardCar => !!c),
+    ...cars.filter((c) => !order.includes(c.id)),
+  ];
+  const save = async (next: string[]) => {
+    if (next.join(",") === before.current.join(",")) return;
+    setOrderError(null);
+    const res = await setGarageOrder(next).catch(() => ({ ok: false }));
+    if (!res.ok) {
+      setOrder(before.current);
+      setOrderError("The new order didn't save. Try again.");
+    }
+  };
+  const startDrag = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    before.current = order;
+    setDragging(id);
+    let latest = order;
+    const onMove = (ev: PointerEvent) => {
+      const over = (
+        document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null
+      )?.closest<HTMLElement>("[data-car-card]")?.dataset.carCard;
+      if (over && over !== id) {
+        const from = latest.indexOf(id),
+          to = latest.indexOf(over);
+        if (from >= 0 && to >= 0) {
+          latest = [...latest];
+          latest.splice(from, 1);
+          latest.splice(to, 0, id);
+          setOrder(latest);
+        }
+      }
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setDragging(null);
+      save(latest);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+  const nudge = (id: string, dir: -1 | 1) => {
+    const i = order.indexOf(id),
+      j = i + dir;
+    if (i < 0 || j < 0 || j >= order.length) return;
+    before.current = order;
+    const n = [...order];
+    [n[i], n[j]] = [n[j], n[i]];
+    setOrder(n);
+    save(n);
+  };
+
   const editorProps = { chassis, motors, escs, bodies };
 
   return (
@@ -85,11 +154,23 @@ export function GarageCards({
         </section>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {cars.map((c) => (
+      {orderError && (
+        <p className="mb-3 text-sm text-red-300" role="alert">
+          {orderError}
+        </p>
+      )}
+      <div
+        className={`grid gap-4 md:grid-cols-2 ${dragging ? "select-none" : ""}`}
+      >
+        {shown.map((c) => (
           <div
             key={c.id}
-            className="flex flex-col rounded-xl border border-line bg-surface-1 p-5"
+            data-car-card={c.id}
+            className={`flex flex-col rounded-xl border bg-surface-1 p-5 transition-shadow ${
+              dragging === c.id
+                ? "border-accent/60 opacity-80 shadow-lg ring-2 ring-accent/40"
+                : "border-line"
+            }`}
           >
             {editing === c.id ? (
               <GarageCarEditor
@@ -112,12 +193,39 @@ export function GarageCards({
                       {c.body ? ` · ${c.body}` : ""}
                     </div>
                   </div>
-                  <button
-                    onClick={() => setEditing(c.id)}
-                    className="shrink-0 rounded-md border border-line px-2.5 py-1 text-xs text-ink-secondary hover:border-accent/40 hover:text-accent"
-                  >
-                    Edit
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {shown.length > 1 && (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => startDrag(e, c.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+                            e.preventDefault();
+                            nudge(c.id, -1);
+                          } else if (
+                            e.key === "ArrowDown" ||
+                            e.key === "ArrowRight"
+                          ) {
+                            e.preventDefault();
+                            nudge(c.id, 1);
+                          }
+                        }}
+                        className={`touch-none rounded-md border border-line px-2 py-1 text-xs leading-none text-ink-muted hover:border-accent/40 hover:text-accent ${
+                          dragging === c.id ? "cursor-grabbing" : "cursor-grab"
+                        }`}
+                        aria-label={`Move ${c.name}: drag, or use the arrow keys`}
+                        title="Drag to reorder"
+                      >
+                        ⠿
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setEditing(c.id)}
+                      className="rounded-md border border-line px-2.5 py-1 text-xs text-ink-secondary hover:border-accent/40 hover:text-accent"
+                    >
+                      Edit
+                    </button>
+                  </div>
                 </div>
 
                 <div
