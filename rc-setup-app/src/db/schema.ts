@@ -98,6 +98,8 @@ export const setupTemplates = pgTable("setup_templates", {
   custom: boolean("custom").notNull().default(false),
   // Gearing block on the Summary (lib/gearing): the fields for pinion, spur and internal ratio; null = not shown
   gearing: jsonb("gearing"),
+  // Electronics / Tires / Body blocks on the Summary (lib/summaryBlocks): { block: { fieldKey: fieldId } }
+  blocks: jsonb("blocks"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

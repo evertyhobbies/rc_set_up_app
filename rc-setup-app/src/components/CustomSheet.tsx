@@ -21,8 +21,8 @@ import {
 import type { Drawing } from "@/lib/drawing";
 import { valueKey, type SheetValues } from "@/lib/sheetValues";
 import { ModelDrawing } from "./ModelDrawing";
-import { GearingBlock } from "./GearingBlock";
-import type { GearingConfig } from "@/lib/gearing";
+import { SummaryExtrasView } from "./SummaryBlocks";
+import type { SummaryExtras } from "@/lib/summaryBlocks";
 import { TouringChassis, TOURING_VIEWBOX } from "./outlines/TouringChassis";
 import { btnGhost, btnPrimary, input } from "./PageHeader";
 
@@ -43,11 +43,11 @@ export function CustomSheet({
   path = "",
   compare = null,
   onValuesChange,
-  gearing = null,
+  extras = null,
 }: {
   onValuesChange?: (v: SheetValues) => void;
-  /** Gearing block under the sheet (edit and view modes) */
-  gearing?: GearingConfig | null;
+  /** Gearing / Electronics / Tires / Body under the sheet (edit and view modes) */
+  extras?: SummaryExtras | null;
   mode: Mode;
   areas: CustomArea[];
   drawing: Drawing | null;
@@ -193,10 +193,10 @@ export function CustomSheet({
   );
 
   if (mode !== "build")
-    return gearing ? (
+    return extras ? (
       <>
         {board}
-        <GearingBlock config={gearing} values={values} editable={mode === "edit"} compare={compare} onCommit={(fieldId, v) => commit(fieldId, null, v)} />
+        <SummaryExtrasView extras={extras} values={values} editable={mode === "edit"} compare={compare} onCommit={(fieldId, v) => commit(fieldId, null, v)} />
       </>
     ) : (
       board

@@ -27,8 +27,9 @@ import { SaveVersionForm } from "@/components/SaveVersionForm";
 import { loadCustomAreas, setupValueMap } from "@/lib/customSheet";
 import { listVersions } from "@/lib/modelSetups";
 import { getGarageCar } from "@/lib/garage";
-import { parseGearing, type GearingConfig } from "@/lib/gearing";
-import { GearingBlock } from "@/components/GearingBlock";
+import { loadExtras } from "@/lib/summaryExtras";
+import type { SummaryExtras } from "@/lib/summaryBlocks";
+import { SummaryExtrasView } from "@/components/SummaryBlocks";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +67,7 @@ export default async function ModelSetupPage({
   const chassisId = model.id;
 
   const template = await templateForModel(model.id);
-  const gearing = parseGearing(template.gearing);
+  const extras = await loadExtras(template, userId, car.id);
   const view: View = template.custom
     ? "summary"
     : sp.view === "fields"
@@ -149,7 +150,7 @@ export default async function ModelSetupPage({
           isMaster={setup.isMaster}
           values={initial}
           compareId={sp.compare && isUuid(sp.compare) ? sp.compare : null}
-          gearing={gearing}
+          extras={extras}
         />
       ) : !template.sheetName ? (
         <p className="text-sm text-ink-secondary">
@@ -167,7 +168,7 @@ export default async function ModelSetupPage({
             adminHref={`/admin/models/${chassisId}`}
             drawing={await getDrawing(chassisId)}
           />
-          {gearing && <GearingBlock config={gearing} values={initial} editable={setup.isMaster} setupId={setupId} path={path} />}
+          <SummaryExtrasView extras={extras} values={initial} editable={setup.isMaster} setupId={setupId} path={path} />
         </>
       ) : view === "sheet" ? (
         <SheetSection
@@ -259,7 +260,7 @@ async function CustomSection(props: {
   isMaster: boolean;
   values: SheetValues;
   compareId: string | null;
-  gearing: GearingConfig | null;
+  extras: SummaryExtras;
 }) {
   const [areas, drawing, versions] = await Promise.all([
     loadCustomAreas(props.templateId),
@@ -281,7 +282,7 @@ async function CustomSection(props: {
         areas={areas}
         drawing={drawing}
         values={props.values}
-        gearing={props.gearing}
+        extras={props.extras}
       />
     );
   return (
@@ -328,7 +329,7 @@ async function CustomSection(props: {
         setupId={props.setupId}
         path={props.path}
         compare={compare}
-        gearing={props.gearing}
+        extras={props.extras}
       />
     </div>
   );

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { carModels, setupTemplates, sheetWidgets, summarySlots, templateFields, templateSections } from "@/db/schema";
 import type { GearingConfig } from "@/lib/gearing";
+import { BLOCK_KEYS, BLOCKS, parseBlocks, type BlockKey } from "@/lib/summaryBlocks";
 import { canEditModel, canEditTemplate } from "@/lib/currentUser";
 import { ZONES, type Slot } from "@/lib/summarySlots";
 
@@ -94,6 +95,68 @@ export async function saveGearing(
     internalDefault: d,
   };
   await db.update(setupTemplates).set({ gearing }).where(eq(setupTemplates.id, templateId));
+  revalidatePath(path);
+  revalidatePath("/garage", "layout");
+  return { ok: true };
+}
+
+/**
+ * Electronics, Tires or Body on the Summary. Each value uses the sheet's own box when one is picked, otherwise a
+ * field in a section of the block's name on the template.
+ */
+export async function saveSummaryBlock(
+  templateId: string,
+  block: BlockKey,
+  input: { show: boolean; boxes: Record<string, string> },
+  path: string,
+): Promise<{ ok?: boolean; error?: string }> {
+  if (!(await canEditTemplate(templateId)) || !BLOCKS[block]) return { error: "You can't change this sheet" };
+  const [t] = await db.select({ blocks: setupTemplates.blocks }).from(setupTemplates).where(eq(setupTemplates.id, templateId));
+  const all = parseBlocks(t?.blocks);
+  if (!input.show) delete all[block];
+  else {
+    const def = BLOCKS[block];
+    const [s] = await db
+      .select({ id: templateSections.id })
+      .from(templateSections)
+      .where(and(eq(templateSections.templateId, templateId), eq(templateSections.key, block)));
+    let sectionId = s?.id ?? null;
+    const ids: Record<string, string> = {};
+    for (const [i, f] of def.fields.entries()) {
+      const box = input.boxes[f.key];
+      if (box) {
+        const [w] = await db
+          .select({ fieldId: sheetWidgets.fieldId })
+          .from(sheetWidgets)
+          .where(and(eq(sheetWidgets.templateId, templateId), eq(sheetWidgets.pdfField, box), isNotNull(sheetWidgets.fieldId)))
+          .limit(1);
+        if (w?.fieldId) {
+          ids[f.key] = w.fieldId;
+          continue;
+        }
+      }
+      sectionId ??= (
+        await db
+          .insert(templateSections)
+          .values({ templateId, key: block, label: def.label, sortOrder: 91 + BLOCK_KEYS.indexOf(block), source: "summary" })
+          .returning()
+      )[0].id;
+      const [existing] = await db
+        .select({ id: templateFields.id })
+        .from(templateFields)
+        .where(and(eq(templateFields.sectionId, sectionId), eq(templateFields.key, f.key)));
+      ids[f.key] =
+        existing?.id ??
+        (
+          await db
+            .insert(templateFields)
+            .values({ sectionId, key: f.key, label: f.label, unit: f.unit, type: f.kind === "number" ? "number" : "text", scope: "car", sortOrder: i })
+            .returning()
+        )[0].id;
+    }
+    all[block] = ids;
+  }
+  await db.update(setupTemplates).set({ blocks: all }).where(eq(setupTemplates.id, templateId));
   revalidatePath(path);
   revalidatePath("/garage", "layout");
   return { ok: true };
