@@ -15,7 +15,7 @@ const pick = (values: Record<string, string>, re: RegExp) =>
   Object.entries(values).find(([k]) => re.test(k.toLowerCase()))?.[1] ?? "";
 
 /** Read a filled-in setup sheet (fillable or flattened) and save it as the next version. */
-export function ImportFilledSheet({ carModelId, templateId, nextVersion }: { carModelId: string; templateId: string; nextVersion: number }) {
+export function ImportFilledSheet({ garageCarId, templateId, nextVersion }: { garageCarId: string; templateId: string; nextVersion: number }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -62,14 +62,14 @@ export function ImportFilledSheet({ carModelId, templateId, nextVersion }: { car
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/models/${carModelId}/import-version`, {
+      const res = await fetch(`/api/garage/${garageCarId}/import-version`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, track, eventDate, notes, values: result.values }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error ?? "Import failed");
-      router.push(`/models/${carModelId}/setups/${d.id}?view=summary`);
+      router.push(`/garage/${garageCarId}/setups/${d.id}?view=summary`);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);

@@ -19,7 +19,7 @@ import { Standings } from "./Standings";
 type Tx = {
   number: string;
   classLabel: string | null;
-  carModelId: string | null;
+  carId: string | null;
   carLabel: string | null;
 };
 type RaceNotes = {
@@ -406,11 +406,11 @@ export function RaceDashboard({
           panel.kind === "setup" ? (
             <SetupDraft
               key={panel.run.id}
-              carModelId={panel.t.carModelId ?? ""}
+              carId={panel.t.carId ?? ""}
               session={panel.run}
               date={today}
               baseSetupId={notes?.setupOf[panel.run.id]?.setupId ?? null}
-              versions={(panel.t.carModelId && notes?.versions[panel.t.carModelId]) || []}
+              versions={(panel.t.carId && notes?.versions[panel.t.carId]) || []}
               onSaved={async () => (await loadNotes(), closePanel())}
               onCancel={closePanel}
             />
@@ -563,12 +563,12 @@ function TxCard({
               : ""}
           </div>
           <div className="mt-1">
-            <CarPicker number={t.number} carModelId={t.carModelId} date={date} models={models} onChanged={onCarChanged} />
+            <CarPicker number={t.number} carId={t.carId} date={date} models={models} onChanged={onCarChanged} />
           </div>
         </div>
-        {t.carModelId && (
+        {t.carId && (
           <Link
-            href={`/models/${t.carModelId}`}
+            href={`/garage/${t.carId}`}
             className="shrink-0 text-xs text-accent"
           >
             Setup ›
@@ -629,7 +629,7 @@ function TxCard({
                           date={date}
                           info={info}
                           setups={notes.setups}
-                          versions={(t.carModelId && notes.versions[t.carModelId]) || []}
+                          versions={(t.carId && notes.versions[t.carId]) || []}
                           onDone={async () => {
                             await onReload();
                             setPicking(null);

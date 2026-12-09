@@ -11,6 +11,7 @@ import {
   primaryKey,
   date,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // Field data type — how the value is entered/rendered
@@ -165,6 +166,8 @@ export const setups = pgTable("setups", {
   // Legacy per-car setups use car_id. Model/year setups (master + versions) use car_model_id.
   carId: uuid("car_id").references(() => cars.id),
   carModelId: uuid("car_model_id").references(() => carModels.id),
+  // The garage car this master/version belongs to (its chassis is carModelId)
+  garageCarId: uuid("garage_car_id").references((): AnyPgColumn => garageCars.id, { onDelete: "cascade" }),
   isMaster: boolean("is_master").notNull().default(false),
   versionNo: integer("version_no"), // 1, 2, 3… for saved versions; null for the master
   kind: setupKindEnum("kind").notNull().default("base"),
@@ -337,6 +340,7 @@ export const transponders = pgTable("transponders", {
   brandId: uuid("brand_id").references(() => transponderBrands.id, { onDelete: "set null" }),
   classLabel: text("class_label"), // the racer's alias for it, e.g. "25.5 TC"
   carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
+  garageCarId: uuid("garage_car_id").references((): AnyPgColumn => garageCars.id, { onDelete: "set null" }),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -423,6 +427,7 @@ export const parts = pgTable("parts", {
   details: jsonb("details").notNull().default({}), // category-specific fields (wind, compound, insert…)
   qty: integer("qty").notNull().default(1),
   carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
+  garageCarId: uuid("garage_car_id").references((): AnyPgColumn => garageCars.id, { onDelete: "set null" }),
   retired: boolean("retired").notNull().default(false),
   notes: text("notes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -502,6 +507,7 @@ export const logbookRuns = pgTable("logbook_runs", {
   sessionId: text("session_id").notNull(),
   transponder: text("transponder"),
   carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
+  garageCarId: uuid("garage_car_id").references((): AnyPgColumn => garageCars.id, { onDelete: "set null" }),
   carLabel: text("car_label"),
   className: text("class_name"),
   label: text("label"),
@@ -544,8 +550,29 @@ export const transponderCars = pgTable(
       .notNull()
       .references(() => transponders.id, { onDelete: "cascade" }),
     carModelId: uuid("car_model_id").references(() => carModels.id, { onDelete: "set null" }),
+    garageCarId: uuid("garage_car_id").references((): AnyPgColumn => garageCars.id, { onDelete: "set null" }),
     fromDate: date("from_date", { mode: "string" }).notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("transponder_cars_tx_date").on(t.transponderId, t.fromDate)],
 );
+
+// A racer's car: a name/class on a catalog chassis. Several cars can share a chassis (25.5 TC and 25.5 Porsche
+// on the X4 '26); each has its own master setup and versions.
+export const garageCars = pgTable("garage_cars", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  chassisModelId: uuid("chassis_model_id")
+    .notNull()
+    .references(() => carModels.id),
+  name: text("name").notNull(), // "25.5 TC"
+  carClass: text("car_class"), // "25.5 Touring"
+  body: text("body"), // "Porsche 911 GT3"
+  notes: text("notes"),
+  motorPartId: uuid("motor_part_id").references((): AnyPgColumn => parts.id, { onDelete: "set null" }),
+  escPartId: uuid("esc_part_id").references((): AnyPgColumn => parts.id, { onDelete: "set null" }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

@@ -1,141 +1,110 @@
-import Link from "next/link";
 import { sql } from "drizzle-orm";
-import { currentUser } from "@/lib/currentUser";
-import { canEditRow, listCatalog } from "@/lib/catalog";
-import { GarageCard } from "@/components/GarageCard";
 import { rows } from "@/lib/rows";
+import { currentUserId } from "@/lib/currentUser";
+import { GarageCards, type CardCar } from "@/components/GarageCards";
 
 export const dynamic = "force-dynamic";
 
-type Car = {
+type Row = {
   id: string;
   name: string;
-  manufacturer: string;
   car_class: string | null;
+  body: string | null;
+  notes: string | null;
+  chassis_model_id: string;
+  motor_part_id: string | null;
+  esc_part_id: string | null;
+  manufacturer: string;
+  model: string;
   scale: string | null;
   downloads_url: string | null;
+  motor: string | null;
+  esc: string | null;
   versions: number;
   latest: string | null;
   latest_date: string | null;
   files: number;
   transponders: { number: string; alias: string | null }[] | null;
-  model: string;
-  year: number | null;
-  owner_id: string | null;
-  nickname: string | null;
-  notes: string | null;
 };
 
-/** Your cars: the models you run (a master setup or a transponder linked), with their chips, setups and files. */
-export default async function GaragePage() {
-  const me = await currentUser();
-  const userId = me.id;
-  const [types, scales] = await Promise.all([listCatalog("types", me), listCatalog("scales", me)]);
-  const cars = await rows<Car>(sql`
-    SELECT m.id, m.manufacturer || ' ' || m.name AS name, m.manufacturer, m.car_class, m.scale, m.downloads_url,
-           coalesce(m.model_name, m.name) AS model, m.year, m.owner_id, n.nickname, n.notes,
-           (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${userId} AND s.version_no IS NOT NULL) AS versions,
-           (SELECT 'v' || s.version_no || ' · ' || s.name FROM setups s
-             WHERE s.car_model_id = m.id AND s.user_id = ${userId} AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest,
-           (SELECT to_char(s.event_date, 'Mon DD, YYYY') FROM setups s
-             WHERE s.car_model_id = m.id AND s.user_id = ${userId} AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest_date,
-           (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id) AS files,
-           (SELECT json_agg(json_build_object('number', t.number, 'alias', t.class_label) ORDER BY t.sort_order)
-              FROM transponders t WHERE t.car_model_id = m.id AND t.user_id = ${userId}) AS transponders
-      FROM car_models m
-      LEFT JOIN car_nicknames n ON n.car_model_id = m.id AND n.user_id = ${userId}
-     WHERE (m.owner_id IS NULL OR m.owner_id = ${userId})
-       AND (EXISTS (SELECT 1 FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${userId})
-            OR EXISTS (SELECT 1 FROM transponders t WHERE t.car_model_id = m.id AND t.user_id = ${userId}))
-     ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST`);
+/** Your cars: each a name/class on a catalog chassis, with its setups, chips and manuals. */
+export default async function GaragePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ add?: string }>;
+}) {
+  const { add } = await searchParams;
+  const userId = await currentUserId();
+  const [cars, chassis, parts] = await Promise.all([
+    rows<Row>(sql`
+      SELECT g.id, g.name, g.car_class, g.body, g.notes, g.chassis_model_id, g.motor_part_id, g.esc_part_id,
+             m.manufacturer, m.name AS model, m.scale, m.downloads_url,
+             trim(coalesce(pm.brand, '') || ' ' || pm.name) AS motor, trim(coalesce(pe.brand, '') || ' ' || pe.name) AS esc,
+             (SELECT count(*)::int FROM setups s WHERE s.garage_car_id = g.id AND s.version_no IS NOT NULL) AS versions,
+             (SELECT 'v' || s.version_no || ' · ' || s.name FROM setups s
+               WHERE s.garage_car_id = g.id AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest,
+             (SELECT to_char(s.event_date, 'Mon DD, YYYY') FROM setups s
+               WHERE s.garage_car_id = g.id AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest_date,
+             (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id) AS files,
+             (SELECT json_agg(json_build_object('number', t.number, 'alias', t.class_label) ORDER BY t.sort_order)
+                FROM transponders t WHERE t.garage_car_id = g.id AND t.user_id = ${userId}) AS transponders
+        FROM garage_cars g
+        JOIN car_models m ON m.id = g.chassis_model_id
+        LEFT JOIN parts pm ON pm.id = g.motor_part_id
+        LEFT JOIN parts pe ON pe.id = g.esc_part_id
+       WHERE g.user_id = ${userId}
+       ORDER BY g.sort_order, g.created_at`),
+    rows<{
+      id: string;
+      manufacturer: string;
+      name: string;
+      type: string;
+      scale: string | null;
+    }>(sql`
+      SELECT id, manufacturer, name, car_class AS type, scale FROM car_models
+       WHERE owner_id IS NULL OR owner_id = ${userId}
+       ORDER BY lower(manufacturer), lower(name)`),
+    rows<{ id: string; category: string; label: string }>(sql`
+      SELECT id, category, trim(coalesce(brand, '') || ' ' || name) AS label FROM parts
+       WHERE user_id = ${userId} AND category IN ('motors', 'escs') AND NOT retired
+       ORDER BY lower(coalesce(brand, '')), lower(name)`),
+  ]);
+
+  const list: CardCar[] = cars.map((c) => ({
+    id: c.id,
+    name: c.name,
+    carClass: c.car_class ?? "",
+    body: c.body ?? "",
+    notes: c.notes ?? "",
+    chassisModelId: c.chassis_model_id,
+    motorPartId: c.motor_part_id,
+    escPartId: c.esc_part_id,
+    versions: c.versions,
+    chassis: `${c.manufacturer} ${c.model}`,
+    manufacturer: c.manufacturer,
+    scale: c.scale,
+    motor: c.motor || null,
+    esc: c.esc || null,
+    latest: c.latest,
+    latestDate: c.latest_date,
+    files: c.files,
+    downloadsUrl: c.downloads_url,
+    transponders: c.transponders ?? [],
+  }));
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-5 py-8">
-      <div className="mb-6 flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-ink-primary">Garage</h1>
-          <p className="mt-1 text-sm text-ink-secondary">Your cars, the chips in them, their setups and manuals.</p>
-        </div>
-        <Link href="/models/new" className="shrink-0 rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-on-accent hover:brightness-110">
-          + Add car
-        </Link>
-      </div>
-
-      {cars.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line p-8 text-center text-sm text-ink-secondary">
-          No cars yet. <Link href="/models/new" className="text-accent">Add your first car</Link>, or link a transponder to a car in{" "}
-          <Link href="/settings" className="text-accent">Settings</Link>.
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {cars.map((c) => (
-            <GarageCard
-              key={c.id}
-              sub={[c.car_class, c.scale].filter(Boolean).join(" · ")}
-              title={
-                <>
-                  <h2 className="text-lg font-medium text-ink-primary">{c.nickname || c.name}</h2>
-                  {c.nickname && <div className="text-xs text-ink-secondary">{c.name}</div>}
-                </>
-              }
-              editor={{
-                model: { id: c.id, manufacturer: c.manufacturer, model: c.model, year: c.year, type: c.car_class, scale: c.scale, downloadsUrl: c.downloads_url },
-                nickname: c.nickname ?? "",
-                notes: c.notes ?? "",
-                canEditModel: canEditRow(me, c.owner_id),
-                types: types.map((t) => t.name),
-                scales: scales.map((t) => t.name),
-              }}
-            >
-              {c.notes && <p className="mt-2 whitespace-pre-line text-xs text-ink-secondary">{c.notes}</p>}
-
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {(c.transponders ?? []).map((t) => (
-                  <span key={t.number} className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs text-ink-secondary">
-                    <span className="font-mono text-ink-primary">{t.number}</span>
-                    {t.alias ? ` · ${t.alias}` : ""}
-                  </span>
-                ))}
-                {!c.transponders?.length && <span className="text-xs text-ink-muted">No transponder linked</span>}
-              </div>
-
-              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt className="text-[10px] uppercase tracking-wide text-ink-muted">Setup versions</dt>
-                  <dd className="text-ink-primary">{c.versions}</dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] uppercase tracking-wide text-ink-muted">Files</dt>
-                  <dd className="text-ink-primary">{c.files}</dd>
-                </div>
-                {c.latest && (
-                  <div className="col-span-2">
-                    <dt className="text-[10px] uppercase tracking-wide text-ink-muted">Latest version</dt>
-                    <dd className="truncate text-ink-secondary">
-                      {c.latest}
-                      {c.latest_date ? ` · ${c.latest_date}` : ""}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-
-              <div className="mt-auto flex flex-wrap gap-2 pt-5">
-                <Link href={`/models/${c.id}`} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:brightness-110">
-                  Setups
-                </Link>
-                <Link href={`/files#${c.id}`} className="rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40">
-                  Manuals & parts
-                </Link>
-                {c.downloads_url && (
-                  <a href={c.downloads_url} target="_blank" rel="noreferrer" className="rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40">
-                    {c.manufacturer} downloads ↗
-                  </a>
-                )}
-              </div>
-            </GarageCard>
-          ))}
-        </div>
-      )}
+      <GarageCards
+        cars={list}
+        chassis={chassis}
+        motors={parts
+          .filter((p) => p.category === "motors")
+          .map(({ id, label }) => ({ id, label }))}
+        escs={parts
+          .filter((p) => p.category === "escs")
+          .map(({ id, label }) => ({ id, label }))}
+        startAdding={add !== undefined}
+      />
     </main>
   );
 }

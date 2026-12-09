@@ -16,13 +16,13 @@ const short = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefi
  */
 export function CarPicker({
   number,
-  carModelId,
+  carId,
   date,
   models,
   onChanged,
 }: {
   number: string;
-  carModelId: string | null;
+  carId: string | null;
   date: string | null;
   models: ModelChoice[];
   onChanged: () => void | Promise<void>;
@@ -35,7 +35,7 @@ export function CarPicker({
       Car {short(date)}
       <select
         className="max-w-[11rem] truncate rounded border border-line bg-field px-1.5 py-0.5 text-[11px] text-field-ink disabled:opacity-50"
-        value={carModelId ?? ""}
+        value={carId ?? ""}
         disabled={pending}
         aria-label={`Car for ${number} on ${date}`}
         onChange={(e) => {

@@ -2,17 +2,17 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { saveVersionAction } from "@/app/models/[id]/actions";
+import { saveVersionAction } from "@/app/garage/[id]/actions";
 import { btnPrimary, btnGhost, input } from "./PageHeader";
 
 /** "Save as vN": snapshot the master with event, track and date (prefilled from the sheet's event boxes). */
 export function SaveVersionForm({
-  carModelId,
+  garageCarId,
   nextVersion,
   defaults,
   versionsBase,
 }: {
-  carModelId: string;
+  garageCarId: string;
   nextVersion: number;
   defaults: { name: string; track: string; eventDate: string };
   versionsBase: string;
@@ -51,7 +51,7 @@ export function SaveVersionForm({
           onClick={() =>
             start(async () => {
               try {
-                const v = await saveVersionAction(carModelId, { name, track, eventDate, notes });
+                const v = await saveVersionAction(garageCarId, { name, track, eventDate, notes });
                 router.push(`${versionsBase}/${v.id}?view=summary`);
               } catch (e) {
                 setError((e as Error).message);

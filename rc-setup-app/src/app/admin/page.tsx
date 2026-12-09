@@ -73,7 +73,7 @@ export default async function AdminPage() {
       </h2>
       <p className="mb-3 text-sm text-ink-secondary">Setup sheets, files and summary layouts per model/year</p>
       <Link
-        href="/models/new?admin=1"
+        href="/admin/catalog?tab=models"
         className="mb-4 flex items-center justify-center rounded-md border border-dashed border-accent/50 px-4 py-4 text-sm font-medium text-accent hover:bg-accent/5"
       >
         + Add model

@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { loadIntoMaster, deleteVersion } from "@/app/models/[id]/actions";
+import { loadIntoMaster, deleteVersion } from "@/app/garage/[id]/actions";
 import { btnGhost, btnDanger } from "./PageHeader";
 
 /** A saved version is read-only: load it into the master to change it, or delete it. */
-export function VersionActions({ carModelId, versionId, versionNo }: { carModelId: string; versionId: string; versionNo: number }) {
+export function VersionActions({ garageCarId, versionId, versionNo }: { garageCarId: string; versionId: string; versionNo: number }) {
   const [confirm, setConfirm] = useState<null | "load" | "delete">(null);
   const [pending, start] = useTransition();
 
@@ -20,7 +20,7 @@ export function VersionActions({ carModelId, versionId, versionNo }: { carModelI
         <button
           disabled={pending}
           className={confirm === "load" ? btnGhost : btnDanger}
-          onClick={() => start(() => (confirm === "load" ? loadIntoMaster(carModelId, versionId) : deleteVersion(carModelId, versionId)))}
+          onClick={() => start(() => (confirm === "load" ? loadIntoMaster(garageCarId, versionId) : deleteVersion(garageCarId, versionId)))}
         >
           {pending ? "Working…" : confirm === "load" ? "Yes, load into master" : "Yes, delete"}
         </button>

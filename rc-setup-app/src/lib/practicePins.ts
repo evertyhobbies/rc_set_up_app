@@ -24,7 +24,7 @@ export async function pinsFor(userId: string, trackSlug: string, txs: string[], 
       transponder: practiceSessions.transponder,
       at: practiceSessions.at,
       date: practiceSessions.date,
-      car: setups.carModelId,
+      car: setups.garageCarId,
     })
     .from(practicePins)
     .innerJoin(practiceSessions, eq(practiceSessions.id, practicePins.sessionId))
@@ -55,22 +55,22 @@ export function effectiveSetups(sessions: { id: string; transponder: string; at:
 export async function setupRefs(userId: string, ids: string[]): Promise<SetupRef[]> {
   if (!ids.length) return [];
   const rows = await db
-    .select({ id: setups.id, versionNo: setups.versionNo, name: setups.name, carModelId: setups.carModelId })
+    .select({ id: setups.id, versionNo: setups.versionNo, name: setups.name, carId: setups.garageCarId })
     .from(setups)
     .where(and(eq(setups.userId, userId), inArray(setups.id, ids), isNotNull(setups.versionNo)));
   return rows.map((r) => ({ ...r, versionNo: r.versionNo ?? 0 }));
 }
 
-/** This racer's saved versions for each model. */
-export async function versionsByModel(userId: string, modelIds: string[]) {
+/** This racer's saved versions for each garage car. */
+export async function versionsByCar(userId: string, carIds: string[]) {
   const out: Record<string, SetupRef[]> = {};
-  if (!modelIds.length) return out;
+  if (!carIds.length) return out;
   const rows = await db
-    .select({ id: setups.id, versionNo: setups.versionNo, name: setups.name, carModelId: setups.carModelId })
+    .select({ id: setups.id, versionNo: setups.versionNo, name: setups.name, carId: setups.garageCarId })
     .from(setups)
-    .where(and(eq(setups.userId, userId), inArray(setups.carModelId, modelIds), isNotNull(setups.versionNo)));
+    .where(and(eq(setups.userId, userId), inArray(setups.garageCarId, carIds), isNotNull(setups.versionNo)));
   for (const r of rows.sort((a, b) => (b.versionNo ?? 0) - (a.versionNo ?? 0)))
-    (out[r.carModelId!] ??= []).push({ ...r, versionNo: r.versionNo ?? 0 });
+    (out[r.carId!] ??= []).push({ ...r, versionNo: r.versionNo ?? 0 });
   return out;
 }
 

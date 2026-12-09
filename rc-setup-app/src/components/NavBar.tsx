@@ -3,15 +3,19 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, SVGProps } from "react";
-import { CalendarIcon, ChartIcon, GarageIcon, GearIcon, HomeIcon, ToolboxIcon, TvIcon, WrenchIcon } from "./icons";
+import { CalendarIcon, ChartIcon, GarageIcon, GearIcon, HomeIcon, ToolboxIcon, TvIcon } from "./icons";
 
 type Tab = { href: string; label: string; Icon: ComponentType<SVGProps<SVGSVGElement>>; match: (p: string) => boolean };
 
 const TABS: Tab[] = [
   { href: "/", label: "Home", Icon: HomeIcon, match: (p) => p === "/" },
   { href: "/racer", label: "Dashboard", Icon: TvIcon, match: (p) => p.startsWith("/racer") },
-  { href: "/models", label: "Setups", Icon: WrenchIcon, match: (p) => p.startsWith("/models") || p.startsWith("/cars") || p.startsWith("/templates") },
-  { href: "/garage", label: "Garage", Icon: GarageIcon, match: (p) => p.startsWith("/garage") || p.startsWith("/files") },
+  {
+    href: "/garage",
+    label: "Garage",
+    Icon: GarageIcon,
+    match: (p) => ["/garage", "/files", "/models", "/cars", "/templates"].some((x) => p.startsWith(x)),
+  },
   { href: "/events", label: "Events", Icon: CalendarIcon, match: (p) => p.startsWith("/events") },
   { href: "/analysis", label: "Analysis", Icon: ChartIcon, match: (p) => p.startsWith("/analysis") },
   { href: "/admin", label: "App Setup", Icon: ToolboxIcon, match: (p) => p.startsWith("/admin") },

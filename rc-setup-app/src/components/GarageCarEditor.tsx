@@ -2,160 +2,236 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { saveCarNickname, saveModelDetails } from "@/app/garage/actions";
-import { btnGhost, btnPrimary, input } from "./PageHeader";
+import {
+  createGarageCar,
+  deleteGarageCar,
+  updateGarageCar,
+  type CarInput,
+} from "@/app/garage/actions";
+import { btnDanger, btnGhost, btnPrimary, input } from "./PageHeader";
 
-type Model = { id: string; manufacturer: string; model: string; year: number | null; type: string | null; scale: string | null; downloadsUrl: string | null };
+export type ChassisChoice = {
+  id: string;
+  manufacturer: string;
+  name: string;
+  type: string;
+  scale: string | null;
+};
+export type PartChoice = { id: string; label: string };
+export type EditableCar = CarInput & { id: string; versions: number };
 
-/** Garage → Edit: your name and notes for the car, plus the catalog model's details when you can change them. */
+/** Add or edit a garage car: a name and class on a catalog chassis, plus body, motor, ESC and notes. */
 export function GarageCarEditor({
-  model,
-  nickname,
-  notes,
-  canEditModel,
-  types,
-  scales,
+  car,
+  chassis,
+  motors,
+  escs,
   onClose,
 }: {
-  model: Model;
-  nickname: string;
-  notes: string;
-  canEditModel: boolean;
-  types: string[];
-  scales: string[];
+  car: EditableCar | null; // null = new car
+  chassis: ChassisChoice[];
+  motors: PartChoice[];
+  escs: PartChoice[];
   onClose: () => void;
 }) {
   const router = useRouter();
-  const [nick, setNick] = useState(nickname);
-  const [note, setNote] = useState(notes);
-  const [m, setM] = useState({
-    model: model.model,
-    year: model.year ? String(model.year) : "",
-    type: model.type ?? types[0] ?? "",
-    scale: model.scale ?? scales[0] ?? "",
-    downloadsUrl: model.downloadsUrl ?? "",
-  });
+  const [f, setF] = useState<CarInput>(
+    car ?? {
+      name: "",
+      carClass: "",
+      body: "",
+      notes: "",
+      chassisModelId: "",
+      motorPartId: null,
+      escPartId: null,
+    },
+  );
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, start] = useTransition();
-  const modelChanged =
-    m.model !== model.model ||
-    m.year !== (model.year ? String(model.year) : "") ||
-    m.type !== (model.type ?? "") ||
-    m.scale !== (model.scale ?? "") ||
-    m.downloadsUrl !== (model.downloadsUrl ?? "");
+  const locked = !!car && car.versions > 0;
+  const set = (patch: Partial<CarInput>) => setF({ ...f, ...patch });
+
+  const byMfr = new Map<string, ChassisChoice[]>();
+  for (const c of chassis)
+    byMfr.set(c.manufacturer, [...(byMfr.get(c.manufacturer) ?? []), c]);
 
   const save = () =>
     start(async () => {
       setError(null);
-      if (canEditModel && modelChanged) {
-        const b = await saveModelDetails(model.id, {
-          model: m.model,
-          type: m.type,
-          scale: m.scale,
-          year: m.year.trim() ? Number(m.year) : null,
-          downloadsUrl: m.downloadsUrl,
-        });
-        if (b.error) return setError(b.error);
-      }
-      const a = await saveCarNickname(model.id, { nickname: nick, notes: note });
-      if (a.error) return setError(a.error);
+      const r = car
+        ? await updateGarageCar(car.id, f)
+        : await createGarageCar(f);
+      if (r.error) return setError(r.error);
+      router.refresh();
+      onClose();
+    });
+  const remove = () =>
+    start(async () => {
+      setError(null);
+      const r = await deleteGarageCar(car!.id);
+      if (r.error) return setError(r.error);
       router.refresh();
       onClose();
     });
 
   const label = "block text-xs text-ink-secondary";
   return (
-    <div className="mt-4 space-y-4 border-t border-line pt-4">
-      <div className="space-y-2">
-        <div className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">Your car</div>
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
         <label className={label}>
           Name
           <input
             className={`${input} mt-0.5`}
-            value={nick}
-            onChange={(e) => setNick(e.target.value)}
-            placeholder={`e.g. "Nascar #24" (blank shows ${model.manufacturer} ${model.model})`}
+            value={f.name}
+            onChange={(e) => set({ name: e.target.value })}
+            placeholder="e.g. 25.5 TC"
             aria-label="Car name"
+            autoFocus={!car}
           />
         </label>
         <label className={label}>
-          Notes
-          <textarea
-            className={`${input} mt-0.5 min-h-[64px] resize-y`}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Chassis number, build date, motor, anything to remember"
-            aria-label="Car notes"
+          Class
+          <input
+            className={`${input} mt-0.5`}
+            value={f.carClass}
+            onChange={(e) => set({ carClass: e.target.value })}
+            placeholder="e.g. 25.5 Touring, 21.5 USGT"
+            aria-label="Class"
           />
         </label>
-        <p className="text-[11px] text-ink-muted">Only you see these. The name shows on your Garage card; the catalog name stays the same.</p>
       </div>
 
-      {canEditModel ? (
-        <div className="space-y-2">
-          <div className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">Model ({model.manufacturer})</div>
-          <div className="grid grid-cols-[1fr_6rem] gap-2">
-            <label className={label}>
-              Model name
-              <input className={`${input} mt-0.5`} value={m.model} onChange={(e) => setM({ ...m, model: e.target.value })} aria-label="Model name" />
-            </label>
-            <label className={label}>
-              Year
-              <input
-                className={`${input} mt-0.5 font-mono`}
-                inputMode="numeric"
-                value={m.year}
-                onChange={(e) => setM({ ...m, year: e.target.value.replace(/\D/g, "").slice(0, 4) })}
-                aria-label="Year"
-              />
-            </label>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <label className={label}>
-              Type
-              <select className={`${input} mt-0.5`} value={m.type} onChange={(e) => setM({ ...m, type: e.target.value })} aria-label="Type">
-                {types.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </label>
-            <label className={label}>
-              Scale
-              <select className={`${input} mt-0.5`} value={m.scale} onChange={(e) => setM({ ...m, scale: e.target.value })} aria-label="Scale">
-                {scales.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label className={label}>
-            Manufacturer downloads page
-            <input
-              className={`${input} mt-0.5`}
-              value={m.downloadsUrl}
-              onChange={(e) => setM({ ...m, downloadsUrl: e.target.value })}
-              placeholder="https://…"
-              aria-label="Downloads page"
-            />
-          </label>
-          <p className="text-[11px] text-ink-muted">
-            Model name, type and scale change every year of this model in the catalog, for everyone who runs it. The year and downloads page
-            change just this one.
-          </p>
-        </div>
-      ) : (
-        <p className="text-[11px] text-ink-muted">This model is in the shared catalog; only an admin can change its details.</p>
-      )}
+      <label className={label}>
+        Chassis
+        <select
+          className={`${input} mt-0.5 disabled:opacity-60`}
+          value={f.chassisModelId}
+          onChange={(e) => set({ chassisModelId: e.target.value })}
+          disabled={locked}
+          aria-label="Chassis"
+        >
+          <option value="">Pick the chassis it&apos;s built on…</option>
+          {[...byMfr.entries()].map(([m, list]) => (
+            <optgroup key={m} label={m}>
+              {list.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {m} {c.name} · {c.type}
+                  {c.scale ? ` ${c.scale}` : ""}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        {locked && (
+          <span className="mt-0.5 block text-[11px] text-ink-muted">
+            Fixed: this car has setup versions on this chassis&apos;s sheet.
+          </span>
+        )}
+      </label>
+
+      <label className={label}>
+        Body
+        <input
+          className={`${input} mt-0.5`}
+          value={f.body}
+          onChange={(e) => set({ body: e.target.value })}
+          placeholder="e.g. Porsche 911 GT3 R"
+          aria-label="Body"
+        />
+      </label>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={label}>
+          Motor
+          <select
+            className={`${input} mt-0.5`}
+            value={f.motorPartId ?? ""}
+            onChange={(e) => set({ motorPartId: e.target.value || null })}
+            aria-label="Motor"
+          >
+            <option value="">
+              {motors.length ? "None" : "None in My Parts yet"}
+            </option>
+            {motors.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={label}>
+          ESC
+          <select
+            className={`${input} mt-0.5`}
+            value={f.escPartId ?? ""}
+            onChange={(e) => set({ escPartId: e.target.value || null })}
+            aria-label="ESC"
+          >
+            <option value="">
+              {escs.length ? "None" : "None in My Parts yet"}
+            </option>
+            {escs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <label className={label}>
+        Notes
+        <textarea
+          className={`${input} mt-0.5 min-h-[64px] resize-y`}
+          value={f.notes}
+          onChange={(e) => set({ notes: e.target.value })}
+          placeholder="Chassis number, build date, anything to remember"
+          aria-label="Notes"
+        />
+      </label>
 
       {error && <p className="text-sm text-red-300">{error}</p>}
-      <div className="flex gap-2">
-        <button className={btnPrimary} disabled={pending} onClick={save}>
-          {pending ? "Saving…" : "Save"}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="submit"
+          className={btnPrimary}
+          disabled={pending || !f.name.trim() || !f.chassisModelId}
+        >
+          {pending ? "Saving…" : car ? "Save" : "Add car"}
         </button>
-        <button className={btnGhost} onClick={onClose}>
+        <button type="button" className={btnGhost} onClick={onClose}>
           Cancel
         </button>
+        {car && (
+          <span className="ml-auto">
+            {confirmDelete ? (
+              <button
+                type="button"
+                className={btnDanger}
+                disabled={pending}
+                onClick={remove}
+              >
+                Delete {car.name}?
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="text-xs text-ink-muted hover:text-red-300"
+                onClick={() => setConfirmDelete(true)}
+              >
+                Delete car
+              </button>
+            )}
+          </span>
+        )}
       </div>
-    </div>
+    </form>
   );
 }

@@ -17,7 +17,7 @@ type Tx = {
   id: string;
   number: string;
   classLabel: string | null;
-  carModelId: string | null;
+  carId: string | null;
   active: boolean;
   brand: string | null;
 };
@@ -438,7 +438,7 @@ function TxRow({ t, models, found, checking, hasEvent }: { t: Tx; models: Model[
           </span>
         </label>
         <div className="ml-auto">
-          <ModelSelect value={t.carModelId} models={models} onChange={(v) => run(() => updateTransponder(t.id, { carModelId: v }, new Date().toLocaleDateString("en-CA")))} />
+          <ModelSelect value={t.carId} models={models} onChange={(v) => run(() => updateTransponder(t.id, { carId: v }, new Date().toLocaleDateString("en-CA")))} />
         </div>
       </div>
       {active && (

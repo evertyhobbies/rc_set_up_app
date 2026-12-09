@@ -5,9 +5,27 @@ import { rows } from "./rows";
 
 /** The three simple lookup lists. Models reference them by name (car_models.<modelCol>). */
 export const KINDS = {
-  scales: { table: "scales", col: "label", modelCol: "scale", title: "Scales", one: "scale" },
-  types: { table: "car_types", col: "name", modelCol: "car_class", title: "Car types", one: "car type" },
-  manufacturers: { table: "manufacturers", col: "name", modelCol: "manufacturer", title: "Manufacturers", one: "manufacturer" },
+  scales: {
+    table: "scales",
+    col: "label",
+    modelCol: "scale",
+    title: "Scales",
+    one: "scale",
+  },
+  types: {
+    table: "car_types",
+    col: "name",
+    modelCol: "car_class",
+    title: "Car types",
+    one: "car type",
+  },
+  manufacturers: {
+    table: "manufacturers",
+    col: "name",
+    modelCol: "manufacturer",
+    title: "Manufacturers",
+    one: "manufacturer",
+  },
 } as const;
 export type Kind = keyof typeof KINDS;
 export const isKind = (k: string): k is Kind => k in KINDS;
@@ -24,12 +42,23 @@ export type CatalogItem = {
 
 const raw = (s: string) => sql.raw(s);
 /** System rows the admin may change, or the racer's own rows. */
-export const canEditRow = (me: CurrentUser, ownerId: string | null) => ownerId === me.id || (ownerId === null && me.role === "admin");
+export const canEditRow = (me: CurrentUser, ownerId: string | null) =>
+  ownerId === me.id || (ownerId === null && me.role === "admin");
 
-export async function listCatalog(kind: Kind, me?: CurrentUser): Promise<CatalogItem[]> {
+export async function listCatalog(
+  kind: Kind,
+  me?: CurrentUser,
+): Promise<CatalogItem[]> {
   const u = me ?? (await currentUser());
   const k = KINDS[kind];
-  const r = await rows<{ id: string; name: string; sort_order: number; owner_id: string | null; models: number; website: string | null }>(sql`
+  const r = await rows<{
+    id: string;
+    name: string;
+    sort_order: number;
+    owner_id: string | null;
+    models: number;
+    website: string | null;
+  }>(sql`
     SELECT t.id, t.${raw(k.col)} AS name, t.sort_order, t.owner_id,
            ${kind === "manufacturers" ? raw("t.website") : raw("NULL")} AS website,
            (SELECT count(*)::int FROM car_models m
@@ -48,16 +77,20 @@ export async function listCatalog(kind: Kind, me?: CurrentUser): Promise<Catalog
   }));
 }
 
-/** A model = the years of one manufacturer + model name + type + scale. */
+/** A catalog model (a chassis racers build garage cars on), e.g. Xray X4 '26. */
 export type CatalogModel = {
-  key: string;
+  id: string;
   manufacturer: string;
-  model: string;
+  name: string;
   type: string;
   scale: string | null;
+  downloadsUrl: string | null;
   system: boolean;
   canEdit: boolean;
-  years: { id: string; year: number | null; hasSheet: boolean; setups: number; files: number }[];
+  hasSheet: boolean;
+  cars: number; // garage cars built on it (all racers)
+  setups: number;
+  files: number;
 };
 
 export async function listModels(me?: CurrentUser): Promise<CatalogModel[]> {
@@ -65,42 +98,37 @@ export async function listModels(me?: CurrentUser): Promise<CatalogModel[]> {
   const r = await rows<{
     id: string;
     manufacturer: string;
-    model_name: string | null;
     name: string;
     car_class: string;
     scale: string | null;
-    year: number | null;
+    downloads_url: string | null;
     owner_id: string | null;
     has_sheet: boolean;
+    cars: number;
     setups: number;
     files: number;
   }>(sql`
-    SELECT m.id, m.manufacturer, m.model_name, m.name, m.car_class, m.scale, m.year, m.owner_id,
-           EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND t.sheet_name IS NOT NULL) AS has_sheet,
+    SELECT m.id, m.manufacturer, m.name, m.car_class, m.scale, m.downloads_url, m.owner_id,
+           EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND (t.sheet_name IS NOT NULL OR t.custom)) AS has_sheet,
+           (SELECT count(*)::int FROM garage_cars g WHERE g.chassis_model_id = m.id) AS cars,
            (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id)
              + (SELECT count(*)::int FROM cars c JOIN setup_templates t ON t.id = c.template_id WHERE t.car_model_id = m.id) AS setups,
            (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id) AS files
       FROM car_models m
      WHERE m.owner_id IS NULL OR m.owner_id = ${u.id}
-     ORDER BY lower(m.manufacturer), lower(coalesce(m.model_name, m.name)), m.year DESC NULLS LAST`);
-  const by = new Map<string, CatalogModel>();
-  for (const x of r) {
-    const model = x.model_name ?? x.name;
-    const key = [x.owner_id ?? "", x.manufacturer, model, x.car_class, x.scale ?? ""].join("|");
-    const g =
-      by.get(key) ??
-      ({
-        key,
-        manufacturer: x.manufacturer,
-        model,
-        type: x.car_class,
-        scale: x.scale,
-        system: x.owner_id === null,
-        canEdit: canEditRow(u, x.owner_id),
-        years: [],
-      } satisfies CatalogModel);
-    g.years.push({ id: x.id, year: x.year, hasSheet: x.has_sheet, setups: x.setups, files: x.files });
-    by.set(key, g);
-  }
-  return [...by.values()];
+     ORDER BY lower(m.manufacturer), lower(m.name)`);
+  return r.map((x) => ({
+    id: x.id,
+    manufacturer: x.manufacturer,
+    name: x.name,
+    type: x.car_class,
+    scale: x.scale,
+    downloadsUrl: x.downloads_url,
+    system: x.owner_id === null,
+    canEdit: canEditRow(u, x.owner_id),
+    hasSheet: x.has_sheet,
+    cars: x.cars,
+    setups: x.setups,
+    files: x.files,
+  }));
 }

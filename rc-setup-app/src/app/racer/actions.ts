@@ -3,7 +3,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { carModels, racerSettings, transponderBrands, transponders } from "@/db/schema";
+import { garageCars, racerSettings, transponderBrands, transponders } from "@/db/schema";
 import { isSlug } from "@/lib/liverc";
 import { isUuid } from "@/lib/rows";
 import { currentUser, currentUserId, visibleTo } from "@/lib/currentUser";
@@ -63,17 +63,18 @@ function cleanNumber(n: string) {
 }
 
 /** A car model id the racer may link (system or their own), else null. */
-async function usableModel(carModelId: string | null | undefined) {
-  if (!carModelId || !isUuid(carModelId)) return null;
+/** One of the racer's garage cars, or null. */
+async function usableCar(carId: string | null | undefined) {
+  if (!carId || !isUuid(carId)) return null;
   const userId = await currentUserId();
-  const [m] = await db
-    .select({ id: carModels.id })
-    .from(carModels)
-    .where(and(eq(carModels.id, carModelId), visibleTo(carModels, userId)));
-  return m?.id ?? null;
+  const [c] = await db
+    .select({ id: garageCars.id })
+    .from(garageCars)
+    .where(and(eq(garageCars.id, carId), eq(garageCars.userId, userId)));
+  return c?.id ?? null;
 }
 
-export async function addTransponder(number: string, classLabel: string, carModelId: string | null, brandId: string | null = null) {
+export async function addTransponder(number: string, classLabel: string, carId: string | null, brandId: string | null = null) {
   const userId = await currentUserId();
   const num = cleanNumber(number);
   if (num.length < 5 || num.length > 10) return { error: "Transponder numbers are usually 7 digits" };
@@ -84,10 +85,10 @@ export async function addTransponder(number: string, classLabel: string, carMode
     .select({ n: sql<number>`coalesce(max(${transponders.sortOrder}), -1)::int + 1` })
     .from(transponders)
     .where(mine);
-  const car = await usableModel(carModelId);
+  const car = await usableCar(carId);
   const [t] = await db
     .insert(transponders)
-    .values({ userId, number: num, classLabel: classLabel.trim().slice(0, 60) || null, carModelId: car, brandId: await usableBrand(brandId), sortOrder: n })
+    .values({ userId, number: num, classLabel: classLabel.trim().slice(0, 60) || null, brandId: await usableBrand(brandId), sortOrder: n })
     .returning({ id: transponders.id });
   if (car) await setCarFrom(userId, t.id, car, today());
   refresh();
@@ -96,7 +97,7 @@ export async function addTransponder(number: string, classLabel: string, carMode
 
 export async function updateTransponder(
   id: string,
-  patch: { number?: string; classLabel?: string; carModelId?: string | null; active?: boolean; brandId?: string | null },
+  patch: { number?: string; classLabel?: string; carId?: string | null; active?: boolean; brandId?: string | null },
   /** For a car change: the day the chip went into that car (your local today). */
   fromDate?: string,
 ) {
@@ -110,14 +111,15 @@ export async function updateTransponder(
   }
   if (patch.classLabel !== undefined) set.classLabel = patch.classLabel.trim().slice(0, 60) || null;
   let car: string | null | undefined;
-  if (patch.carModelId !== undefined) set.carModelId = car = await usableModel(patch.carModelId);
+  if (patch.carId !== undefined) car = await usableCar(patch.carId);
   if (patch.active !== undefined) set.active = patch.active;
   if (patch.brandId !== undefined) set.brandId = await usableBrand(patch.brandId);
   try {
-    await db
-      .update(transponders)
-      .set(set)
-      .where(and(eq(transponders.id, id), eq(transponders.userId, userId)));
+    if (Object.keys(set).length)
+      await db
+        .update(transponders)
+        .set(set)
+        .where(and(eq(transponders.id, id), eq(transponders.userId, userId)));
   } catch {
     return { error: "That number is already in your list" };
   }
@@ -131,7 +133,7 @@ export async function updateTransponder(
 }
 
 /** The car this chip was in from a date on (the dashboard's car picker, for the day or event you're looking at). */
-export async function setTransponderCar(number: string, carModelId: string | null, fromDate: string) {
+export async function setTransponderCar(number: string, carId: string | null, fromDate: string) {
   if (!okDate(fromDate)) return { error: "Pick a date" };
   const userId = await currentUserId();
   const [t] = await db
@@ -139,7 +141,7 @@ export async function setTransponderCar(number: string, carModelId: string | nul
     .from(transponders)
     .where(and(eq(transponders.userId, userId), eq(transponders.number, cleanNumber(number))));
   if (!t) return { error: "That transponder isn't in your list" };
-  await setCarFrom(userId, t.id, await usableModel(carModelId), fromDate);
+  await setCarFrom(userId, t.id, await usableCar(carId), fromDate);
   refresh();
   return { ok: true };
 }

@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { lapSeconds } from "@/lib/lapTime";
 import { fetchPracticeSessions, type PracticeSession } from "@/lib/liverc";
-import { getRacerSettings, listTransponders, modelChoices } from "@/lib/racer";
+import { getRacerSettings, listTransponders } from "@/lib/racer";
+import { carChoices } from "@/lib/garage";
 import { carsOnDate } from "@/lib/transponderCars";
 import { currentUserId } from "@/lib/currentUser";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { practiceFeedback, practicePreps } from "@/db/schema";
-import { effectiveSetups, pinsFor, setupRefs, versionsByModel, type SessionSetup } from "@/lib/practicePins";
+import { effectiveSetups, pinsFor, setupRefs, versionsByCar, type SessionSetup } from "@/lib/practicePins";
 
 export const dynamic = "force-dynamic";
 
@@ -46,15 +47,15 @@ export async function GET(req: NextRequest) {
     // Setup each of your sessions ran on (pinned, or carried over), and the versions you can pick from
     const userId = await currentUserId();
     // The car each chip was in that day (chips move between cars)
-    const [pins, carOf, models] = await Promise.all([pinsFor(userId, s.trackSlug, [...mineTx]), carsOnDate(userId, date || null), modelChoices()]);
+    const [pins, carOf, models] = await Promise.all([pinsFor(userId, s.trackSlug, [...mineTx]), carsOnDate(userId, date || null), carChoices(userId)]);
     const label = new Map(models.map((m) => [m.id, m.label]));
     const cars = Object.fromEntries(
       [...mineTx].map((n) => [n, carOf[n] ? { id: carOf[n]!, label: label.get(carOf[n]!) ?? null } : null]),
     );
     const eff = effectiveSetups(mine.map((m) => ({ ...m, date, car: carOf[m.transponder] ?? null })), pins);
     const setupOf: Record<string, SessionSetup> = Object.fromEntries(eff);
-    const modelIds = [...new Set(Object.values(carOf).filter((x): x is string => !!x))];
-    const versions = await versionsByModel(userId, modelIds);
+    const carIds = [...new Set(Object.values(carOf).filter((x): x is string => !!x))];
+    const versions = await versionsByCar(userId, carIds);
     const used = [...new Set([...eff.values()].map((x) => x.setupId).filter((x): x is string => !!x))];
     const setups = Object.fromEntries((await setupRefs(userId, used)).map((r) => [r.id, r]));
 

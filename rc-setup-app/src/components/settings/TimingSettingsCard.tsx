@@ -13,12 +13,12 @@ import {
 import { localToday } from "../racer/CarPicker";
 import { input } from "../PageHeader";
 
-type CarEntry = { id: string; fromDate: string; carModelId: string | null };
+type CarEntry = { id: string; fromDate: string; carId: string | null };
 type Tx = {
   id: string;
   number: string;
   classLabel: string | null;
-  carModelId: string | null;
+  carId: string | null;
   brand: string | null;
   history: CarEntry[];
 };
@@ -150,7 +150,7 @@ export function TimingSettingsCard({
           <div className={label}>Which car each chip is in</div>
           <div className="space-y-2">
             {txs.map((t) => (
-              <ChipRow key={`${t.id}-${t.carModelId}`} t={t} models={models} />
+              <ChipRow key={`${t.id}-${t.carId}`} t={t} models={models} />
             ))}
           </div>
           <p className={help}>
@@ -190,7 +190,7 @@ export function TimingSettingsCard({
 function ChipRow({ t, models }: { t: Tx; models: Model[] }) {
   const router = useRouter();
   const [alias, setAlias] = useState(t.classLabel ?? "");
-  const [car, setCar] = useState(t.carModelId);
+  const [car, setCar] = useState(t.carId);
   const [showHistory, setShowHistory] = useState(false);
   const [, start] = useTransition();
   return (
@@ -226,7 +226,7 @@ function ChipRow({ t, models }: { t: Tx; models: Model[] }) {
             setCar(v);
             // The chip moved into this car today; earlier runs keep the car they were run in
             start(async () => {
-              await updateTransponder(t.id, { carModelId: v }, localToday());
+              await updateTransponder(t.id, { carId: v }, localToday());
               router.refresh();
             });
           }}
@@ -240,7 +240,7 @@ function ChipRow({ t, models }: { t: Tx; models: Model[] }) {
           ))}
         </select>
         <Link
-          href="/models/new"
+          href="/garage?add=1"
           title="Add a car"
           aria-label="Add a car"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line text-lg text-ink-secondary hover:border-accent/40 hover:text-ink-primary"
@@ -298,7 +298,7 @@ function CarHistory({
         return (
           <div key={e.id} className="flex flex-wrap items-center gap-2">
             <span className="min-w-[10rem] flex-1 text-ink-primary">
-              {e.carModelId ? (label.get(e.carModelId) ?? "Car") : "No car"}
+              {e.carId ? (label.get(e.carId) ?? "Car") : "No car"}
             </span>
             {first ? (
               <span
@@ -317,7 +317,7 @@ function CarHistory({
                   className="rounded border border-line bg-field px-1 py-0.5 text-field-ink"
                   defaultValue={e.fromDate}
                   disabled={pending}
-                  aria-label={`Start date for ${e.carModelId ? label.get(e.carModelId) : "no car"}`}
+                  aria-label={`Start date for ${e.carId ? label.get(e.carId) : "no car"}`}
                   onBlur={(ev) =>
                     ev.target.value &&
                     ev.target.value !== e.fromDate &&
