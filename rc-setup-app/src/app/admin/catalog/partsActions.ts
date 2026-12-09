@@ -19,7 +19,7 @@ export type CatalogPartInput = {
 };
 
 function refresh() {
-  revalidatePath("/admin/catalog");
+  revalidatePath("/admin/parts-catalog");
   revalidatePath("/admin/parts");
   revalidatePath("/garage", "layout");
 }

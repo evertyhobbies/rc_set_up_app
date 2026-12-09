@@ -32,6 +32,7 @@ export default async function AdminPage() {
      WHERE ${me.role === "admin" ? sql`(m.owner_id IS NULL OR m.owner_id = ${me.id})` : sql`m.owner_id = ${me.id}`}
      ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST`);
   const [myParts] = await rows<{ n: number }>(sql`SELECT coalesce(sum(qty), 0)::int AS n FROM parts WHERE user_id = ${me.id} AND NOT retired`);
+  const [{ n: partsCount }] = await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM catalog_parts WHERE owner_id IS NULL OR owner_id = ${me.id}`);
   const [tx] = await rows<{ n: number; aliases: string | null }>(sql`
     SELECT count(*)::int AS n, string_agg(coalesce(class_label, number), ' · ' ORDER BY sort_order) AS aliases FROM transponders WHERE user_id = ${me.id}`);
 
@@ -58,7 +59,13 @@ export default async function AdminPage() {
         </Link>
         <Link href="/admin/catalog" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
           <div className="text-sm font-medium text-ink-primary">Car catalog</div>
-          <div className="truncate text-xs text-ink-secondary">Scales, car types, manufacturers, models and parts</div>
+          <div className="truncate text-xs text-ink-secondary">Scales, car types, manufacturers and models</div>
+        </Link>
+        <Link href="/admin/parts-catalog" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
+          <div className="text-sm font-medium text-ink-primary">Parts catalog</div>
+          <div className="truncate text-xs text-ink-secondary">
+            {partsCount ? `${partsCount} parts setups pick from · bulk upload` : "Shock oils, springs, diff fluids, tires… setups pick from"}
+          </div>
         </Link>
         {me.role === "admin" && (
           <Link href="/admin/racers" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">

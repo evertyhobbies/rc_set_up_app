@@ -39,7 +39,7 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Car catalog → Parts: the pre-filled parts setups pick from, by category, with bulk CSV upload. */
+/** App setup → Parts catalog: the pre-filled parts setups pick from, by category, with bulk CSV upload. */
 export function CatalogParts({
   items,
   category,
@@ -94,7 +94,7 @@ export function CatalogParts({
         {PART_KINDS.map((k) => (
           <a
             key={k.key}
-            href={`/admin/catalog?tab=parts&cat=${k.key}`}
+            href={`/admin/parts-catalog?cat=${k.key}`}
             aria-current={k.key === kind.key ? "page" : undefined}
             className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-center text-sm ${
               k.key === kind.key
