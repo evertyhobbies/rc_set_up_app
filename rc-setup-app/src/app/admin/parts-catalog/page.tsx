@@ -30,6 +30,7 @@ export default async function PartsCatalogPage({ searchParams }: { searchParams:
           details: p.details,
           notes: p.notes ?? "",
           system: p.system,
+          photoV: p.photoV,
           canEdit: isAdmin || !p.system,
         }))}
       />

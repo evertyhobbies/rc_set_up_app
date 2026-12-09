@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { rows } from "@/lib/rows";
 import { currentUserId } from "@/lib/currentUser";
+import { listCatalogParts } from "@/lib/partsCatalog";
+import { pickOptions } from "@/lib/catalogPicks";
 import { GarageCards, type CardCar } from "@/components/GarageCards";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +38,7 @@ export default async function GaragePage({
 }) {
   const { add } = await searchParams;
   const userId = await currentUserId();
-  const [cars, chassis, parts] = await Promise.all([
+  const [cars, chassis, parts, bodies] = await Promise.all([
     rows<Row>(sql`
       SELECT g.id, g.name, g.car_class, g.body, g.notes, g.chassis_model_id, g.motor_part_id, g.esc_part_id,
              m.manufacturer, m.name AS model, m.scale, m.downloads_url,
@@ -70,6 +72,7 @@ export default async function GaragePage({
       SELECT id, category, trim(coalesce(brand, '') || ' ' || name) AS label FROM parts
        WHERE user_id = ${userId} AND category IN ('motors', 'escs') AND NOT retired
        ORDER BY lower(coalesce(brand, '')), lower(name)`),
+    listCatalogParts(userId, "bodies"),
   ]);
 
   const list: CardCar[] = cars.map((c) => ({
@@ -106,6 +109,7 @@ export default async function GaragePage({
         escs={parts
           .filter((p) => p.category === "escs")
           .map(({ id, label }) => ({ id, label }))}
+        bodies={pickOptions("bodies", [], bodies)}
         startAdding={add !== undefined}
       />
     </main>

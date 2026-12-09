@@ -609,3 +609,15 @@ export const catalogParts = pgTable("catalog_parts", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// A reference photo for a catalog part (a body, a tire…), cropped 4:3 in the browser
+export const catalogPartPhotos = pgTable("catalog_part_photos", {
+  partId: uuid("part_id")
+    .primaryKey()
+    .references(() => catalogParts.id, { onDelete: "cascade" }),
+  image: text("image").notNull(),
+  contentType: text("content_type").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});

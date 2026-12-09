@@ -11,12 +11,14 @@ export function PhotoCropper({
   src,
   aspect = 4 / 5,
   outWidth = 800,
+  hint = "Drag the photo to place the car; zoom to fill the window.",
   onDone,
   onCancel,
 }: {
   src: string;
   aspect?: number; // width ÷ height of the window
   outWidth?: number;
+  hint?: string;
   onDone: (img: ResizedImage) => void;
   onCancel: () => void;
 }) {
@@ -97,7 +99,7 @@ export function PhotoCropper({
   return (
     <div className="space-y-2 rounded-md border border-accent/40 bg-surface-2 p-3">
       <div className="text-xs text-ink-secondary">
-        Drag the photo to place the car; zoom to fill the window.
+        {hint}
       </div>
       {error ? (
         <p className="text-sm text-red-300">{error}</p>
