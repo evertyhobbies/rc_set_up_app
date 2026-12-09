@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { resizeImage, type ResizedImage } from "@/lib/resizeImage";
 import {
   createGarageCar,
   deleteGarageCar,
@@ -18,7 +19,11 @@ export type ChassisChoice = {
   scale: string | null;
 };
 export type PartChoice = { id: string; label: string };
-export type EditableCar = CarInput & { id: string; versions: number };
+export type EditableCar = CarInput & {
+  id: string;
+  versions: number;
+  photoV: number | null;
+};
 
 /** Add or edit a garage car: a name and class on a catalog chassis, plus body, motor, ESC and notes. */
 export function GarageCarEditor({
@@ -48,6 +53,18 @@ export function GarageCarEditor({
   );
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // undefined = unchanged, null = remove, else the new (already resized) photo
+  const [photo, setPhoto] = useState<ResizedImage | null | undefined>(
+    undefined,
+  );
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const shownPhoto = photo
+    ? photo.dataUrl
+    : photo === null
+      ? null
+      : car?.photoV
+        ? `/api/garage/${car.id}/photo?v=${car.photoV}`
+        : null;
   const [pending, start] = useTransition();
   const locked = !!car && car.versions > 0;
   const set = (patch: Partial<CarInput>) => setF({ ...f, ...patch });
@@ -63,6 +80,24 @@ export function GarageCarEditor({
         ? await updateGarageCar(car.id, f)
         : await createGarageCar(f);
       if (r.error) return setError(r.error);
+      const id = car?.id ?? r.id;
+      if (id && photo) {
+        const res = await fetch(`/api/garage/${id}/photo`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image: photo.dataUrl,
+            width: photo.width,
+            height: photo.height,
+          }),
+        });
+        if (!res.ok)
+          return setError(
+            ((await res.json().catch(() => ({}))) as { error?: string })
+              .error ?? "The photo didn't save",
+          );
+      } else if (id && photo === null)
+        await fetch(`/api/garage/${id}/photo`, { method: "DELETE" });
       router.refresh();
       onClose();
     });
@@ -136,6 +171,66 @@ export function GarageCarEditor({
         )}
       </label>
 
+      <div className={label}>
+        Photo
+        <div className="mt-0.5 flex items-center gap-3">
+          {shownPhoto ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={shownPhoto}
+              alt=""
+              className="h-20 w-32 rounded-md border border-line object-cover"
+            />
+          ) : (
+            <div className="flex h-20 w-32 items-center justify-center rounded-md border border-dashed border-line text-[11px] text-ink-muted">
+              No photo
+            </div>
+          )}
+          <div className="flex flex-col items-start gap-1.5">
+            <label className="cursor-pointer rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40">
+              {photoBusy
+                ? "Reading…"
+                : shownPhoto
+                  ? "Change photo"
+                  : "Add photo"}
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                aria-label="Car photo"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  setPhotoBusy(true);
+                  setError(null);
+                  try {
+                    setPhoto(await resizeImage(file));
+                  } catch (err) {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : "Couldn't read that photo",
+                    );
+                  } finally {
+                    setPhotoBusy(false);
+                  }
+                }}
+              />
+            </label>
+            {shownPhoto && (
+              <button
+                type="button"
+                className="text-xs text-ink-muted hover:text-red-300"
+                onClick={() => setPhoto(null)}
+              >
+                Remove photo
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       <label className={label}>
         Body
         <input
@@ -202,7 +297,7 @@ export function GarageCarEditor({
         <button
           type="submit"
           className={btnPrimary}
-          disabled={pending || !f.name.trim() || !f.chassisModelId}
+          disabled={pending || photoBusy || !f.name.trim() || !f.chassisModelId}
         >
           {pending ? "Saving…" : car ? "Save" : "Add car"}
         </button>

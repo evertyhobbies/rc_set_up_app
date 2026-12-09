@@ -580,3 +580,15 @@ export const garageCars = pgTable("garage_cars", {
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+// A photo of a garage car, shown on its Garage card (base64, resized in the browser before upload)
+export const carPhotos = pgTable("car_photos", {
+  garageCarId: uuid("garage_car_id")
+    .primaryKey()
+    .references(() => garageCars.id, { onDelete: "cascade" }),
+  image: text("image").notNull(),
+  contentType: text("content_type").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
