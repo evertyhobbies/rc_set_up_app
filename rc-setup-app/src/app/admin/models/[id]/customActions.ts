@@ -40,7 +40,7 @@ export async function createCustomSheet(carModelId: string) {
       ...values,
     });
   }
-  revalidatePath(`/models/${carModelId}`);
+  revalidatePath("/garage", "layout");
   redirect(`/admin/models/${carModelId}/builder`);
 }
 
@@ -76,7 +76,7 @@ function normalize(input: FieldInput, area: Area) {
 const keyOf = (label: string) => `${label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}_${Math.random().toString(36).slice(2, 6)}`;
 const refresh = (modelId: string) => {
   revalidatePath(`/admin/models/${modelId}/builder`);
-  revalidatePath(`/models/${modelId}`, "layout");
+  revalidatePath("/garage", "layout");
 };
 
 export async function addCustomField(sectionId: string, input: FieldInput): Promise<Res> {
