@@ -20,6 +20,7 @@ import { input } from "../PageHeader";
 import { PhotoCropper } from "../PhotoCropper";
 import { resizeImage } from "@/lib/resizeImage";
 import { partPhotoUrl } from "@/lib/catalogPicks";
+import { matchPhotos, type PhotoMatch } from "@/lib/photoMatch";
 
 export type CatalogItem = CatalogPartInput & {
   id: string;
@@ -90,6 +91,14 @@ export function CatalogParts({
         onDone={() => router.refresh()}
         isAdmin={isAdmin}
       />
+
+      {list.some((p) => p.canEdit) && (
+        <BulkPhotos
+          kindLabel={kind.label}
+          parts={list.filter((p) => p.canEdit)}
+          onDone={() => router.refresh()}
+        />
+      )}
 
       <nav
         className="flex flex-wrap gap-1 rounded-lg border border-line bg-surface-1 p-1"
@@ -725,6 +734,221 @@ function BulkTools({
                   ))}
                 </ul>
               )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Fit a photo inside a 4:3 frame (nothing cut off), filling the edges with the photo's own corner colour. */
+async function fitPhoto(file: File, outW = 800, outH = 600) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const c = document.createElement("canvas");
+  c.width = outW;
+  c.height = outH;
+  const g = c.getContext("2d")!;
+  // Background: average of the four corner pixels (white for studio shots)
+  const probe = document.createElement("canvas");
+  probe.width = bmp.width;
+  probe.height = bmp.height;
+  const pg = probe.getContext("2d")!;
+  pg.drawImage(bmp, 0, 0);
+  const px = [
+    [0, 0],
+    [bmp.width - 1, 0],
+    [0, bmp.height - 1],
+    [bmp.width - 1, bmp.height - 1],
+  ].map(([x, y]) => pg.getImageData(x, y, 1, 1).data);
+  const avg = (i: number) =>
+    Math.round(px.reduce((a, d) => a + d[i], 0) / px.length);
+  g.fillStyle = `rgb(${avg(0)},${avg(1)},${avg(2)})`;
+  g.fillRect(0, 0, outW, outH);
+  const sc = Math.min(outW / bmp.width, outH / bmp.height);
+  const w = bmp.width * sc,
+    h = bmp.height * sc;
+  g.drawImage(bmp, (outW - w) / 2, (outH - h) / 2, w, h);
+  bmp.close();
+  let dataUrl = c.toDataURL("image/webp", 0.85);
+  if (!dataUrl.startsWith("data:image/webp"))
+    dataUrl = c.toDataURL("image/jpeg", 0.85);
+  return { dataUrl, width: outW, height: outH };
+}
+
+/**
+ * Many photos at once: files named by part # ("PRM158015.jpg", "…__zr-0015-07.jpg") or brand + name are
+ * matched to this category's parts, previewed, then saved one by one.
+ */
+function BulkPhotos({
+  kindLabel,
+  parts,
+  onDone,
+}: {
+  kindLabel: string;
+  parts: CatalogItem[];
+  onDone: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const [replace, setReplace] = useState(false);
+  const [progress, setProgress] = useState<{
+    done: number;
+    total: number;
+    failed: string[];
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const matches: PhotoMatch<CatalogItem>[] = useMemo(
+    () =>
+      matchPhotos(
+        files.map((f) => f.name),
+        parts,
+      ),
+    [files, parts],
+  );
+  const toSave = matches.filter(
+    (m) => m.part && !m.problem && (replace || !m.part.photoV),
+  );
+  const unmatched = matches.filter((m) => !m.part || m.problem);
+  const withPhoto = matches.filter(
+    (m) => m.part && !m.problem && m.part.photoV,
+  ).length;
+  const missing = parts.filter(
+    (p) => !p.photoV && !matches.some((m) => m.part?.id === p.id && !m.problem),
+  );
+
+  const run = async () => {
+    setBusy(true);
+    const failed: string[] = [];
+    setProgress({ done: 0, total: toSave.length, failed });
+    for (const [i, m] of toSave.entries()) {
+      const file = files.find((f) => f.name === m.file)!;
+      try {
+        const img = await fitPhoto(file);
+        const res = await fetch(`/api/catalog/parts/${m.part!.id}/photo`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image: img.dataUrl,
+            width: img.width,
+            height: img.height,
+          }),
+        });
+        if (!res.ok)
+          failed.push(
+            `${m.file}: ${((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.status}`,
+          );
+      } catch (e) {
+        failed.push(
+          `${m.file}: ${e instanceof Error ? e.message : "couldn't read it"}`,
+        );
+      }
+      setProgress({ done: i + 1, total: toSave.length, failed: [...failed] });
+    }
+    setBusy(false);
+    setFiles([]);
+    onDone();
+  };
+
+  return (
+    <div className="rounded-xl border border-line bg-surface-1">
+      <button
+        className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm text-ink-primary"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+      >
+        <span>
+          Bulk photos{" "}
+          <span className="ml-2 text-xs text-ink-muted">
+            {kindLabel} · match files by part # or name
+          </span>
+        </span>
+        <span className="text-ink-muted">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && (
+        <div className="space-y-3 border-t border-line px-4 py-3 text-sm">
+          <p className="text-ink-secondary">
+            Name each photo with the part # (e.g. <code>PRM158015.jpg</code> or{" "}
+            <code>protoform__p63-x-lite__prm158015.jpg</code>) or the brand and
+            name. Photos are fitted into the 4:3 frame without cutting anything
+            off.
+          </p>
+          <label className="inline-block cursor-pointer rounded-md border border-line px-3 py-1.5 text-ink-primary hover:border-accent/40">
+            Choose photos…
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              aria-label="Bulk photos"
+              onChange={(e) => {
+                setFiles([...(e.target.files ?? [])]);
+                setProgress(null);
+                e.target.value = "";
+              }}
+            />
+          </label>
+
+          {progress && (
+            <p className="text-ink-primary" aria-live="polite">
+              {busy
+                ? `Saving ${progress.done} of ${progress.total}…`
+                : `Saved ${progress.total - progress.failed.length} photo${progress.total - progress.failed.length === 1 ? "" : "s"}.`}
+              {progress.failed.length > 0 && (
+                <span className="block text-xs text-red-300">
+                  {progress.failed.join(" · ")}
+                </span>
+              )}
+            </p>
+          )}
+
+          {files.length > 0 && !busy && (
+            <div className="rounded-md border border-line bg-surface-2 p-3">
+              <p className="text-ink-secondary">
+                {files.length} files · {toSave.length} to save
+                {withPhoto && !replace
+                  ? ` · ${withPhoto} skipped (already have a photo)`
+                  : ""}
+                {unmatched.length ? ` · ${unmatched.length} not matched` : ""}
+              </p>
+              {withPhoto > 0 && (
+                <label className="mt-1 flex items-center gap-2 text-xs text-ink-secondary">
+                  <input
+                    type="checkbox"
+                    checked={replace}
+                    onChange={(e) => setReplace(e.target.checked)}
+                  />
+                  Replace photos parts already have
+                </label>
+              )}
+              <ul className="mt-2 max-h-60 overflow-auto text-xs">
+                {matches.map((m, i) => (
+                  <li
+                    key={i}
+                    className={`flex gap-2 py-0.5 ${m.part && !m.problem ? "text-ink-secondary" : "text-red-300"}`}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{m.file}</span>
+                    <span className="shrink-0">
+                      {m.part && !m.problem
+                        ? `→ ${m.part.brand} ${m.part.name} (by ${m.by})`
+                        : m.problem}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {missing.length > 0 && (
+                <p className="mt-2 text-xs text-ink-muted">
+                  Still without a photo:{" "}
+                  {missing.map((p) => `${p.brand} ${p.name}`).join(", ")}
+                </p>
+              )}
+              <button
+                className="mt-2 rounded-md bg-accent px-4 py-1.5 text-sm font-medium text-on-accent disabled:opacity-40"
+                disabled={!toSave.length}
+                onClick={run}
+              >
+                Save {toSave.length} photo{toSave.length === 1 ? "" : "s"}
+              </button>
             </div>
           )}
         </div>
