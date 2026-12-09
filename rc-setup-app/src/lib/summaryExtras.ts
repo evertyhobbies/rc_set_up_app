@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { PICK_CATEGORIES, pickOptions, type PickOption } from "./catalogPicks";
 import { parseGearing } from "./gearing";
 import { rows } from "./rows";
+import { catalogByCategory, type CatalogPartRow } from "./partsCatalog";
 import {
   parseBlocks,
   parseBlocksOff,
@@ -45,7 +46,7 @@ export async function loadExtras(
     gearing: parseGearing(template.gearing),
     blocks: parseBlocks(template.blocks),
     off: parseBlocksOff(template.blocks),
-    picks: await picksFor(parts),
+    picks: picksFor(parts, await catalogByCategory(userId)),
     carDefaults: car[0]
       ? {
           ...(car[0].motor ? { motor: car[0].motor } : {}),
@@ -57,13 +58,14 @@ export async function loadExtras(
 }
 
 /** Suggestions by category: catalog + own parts for the catalog's kinds, own parts for the rest (motors, ESCs…). */
-async function picksFor(
+function picksFor(
   parts: {
     category: string;
     brand: string | null;
     name: string;
     details: Record<string, string> | null;
   }[],
+  catalog: Record<string, CatalogPartRow[]>,
 ) {
   const mine = new Map<
     string,
@@ -75,7 +77,8 @@ async function picksFor(
       { brand: p.brand, name: p.name, details: p.details ?? {} },
     ]);
   const out: Record<string, PickOption[]> = {};
-  for (const c of PICK_CATEGORIES) out[c] = pickOptions(c, mine.get(c) ?? []);
+  for (const c of PICK_CATEGORIES)
+    out[c] = pickOptions(c, mine.get(c) ?? [], catalog[c] ?? []);
   for (const [c, list] of mine)
     if (!out[c])
       out[c] = list.map((p) => ({

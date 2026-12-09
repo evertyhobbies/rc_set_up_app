@@ -1,6 +1,5 @@
 // Setup pickers fed from the parts catalog (plus anything in My Parts), so a setup can name a shock oil,
 // spring, diff fluid, tire, sauce or body without adding it to My Parts first. Shared by server and client.
-import { PART_CATALOG } from "./partCatalog";
 
 export type PickOption = { value: string; label: string };
 export type PickCategory =
@@ -60,10 +59,11 @@ export function pickOption(category: string, p: PartLike): PickOption | null {
 export function pickOptions(
   category: string,
   mine: PartLike[] = [],
+  catalog: PartLike[] = [],
 ): PickOption[] {
   const out: PickOption[] = [];
   const seen = new Set<string>();
-  for (const p of [...mine, ...(PART_CATALOG[category] ?? [])]) {
+  for (const p of [...mine, ...catalog]) {
     const o = pickOption(category, p);
     if (!o || seen.has(o.value + "|" + o.label)) continue;
     seen.add(o.value + "|" + o.label);
