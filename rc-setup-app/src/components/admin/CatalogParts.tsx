@@ -17,11 +17,15 @@ import {
 } from "@/lib/catalogCsv";
 import { PART_KINDS, partKind, type PartKind } from "@/lib/partKinds";
 import { input } from "../PageHeader";
+import { PhotoCropper } from "../PhotoCropper";
+import { resizeImage } from "@/lib/resizeImage";
+import { partPhotoUrl } from "@/lib/catalogPicks";
 
 export type CatalogItem = CatalogPartInput & {
   id: string;
   system: boolean;
   canEdit: boolean;
+  photoV?: number | null;
 };
 
 const field = input;
@@ -204,40 +208,43 @@ function Row({
         />
       ) : (
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-sm text-ink-primary">
-              {p.name}
-              {!p.system && (
-                <span className="ml-2 rounded border border-line px-1 font-mono text-[10px] text-ink-muted">
-                  yours
-                </span>
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <PartPhoto p={p} onSaved={onSaved} onError={setError} />
+            <div className="min-w-0">
+              <div className="text-sm text-ink-primary">
+                {p.name}
+                {!p.system && (
+                  <span className="ml-2 rounded border border-line px-1 font-mono text-[10px] text-ink-muted">
+                    yours
+                  </span>
+                )}
+              </div>
+              {chips.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {chips.map((c, i) => (
+                    <span
+                      key={i}
+                      className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink-secondary"
+                    >
+                      {c}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {(p.notes ||
+                kind.fields.some((f) => f.multiline && p.details[f.key])) && (
+                <p className="mt-1 line-clamp-2 text-xs text-ink-muted">
+                  {[
+                    ...kind.fields
+                      .filter((f) => f.multiline)
+                      .map((f) => p.details[f.key]),
+                    p.notes,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
               )}
             </div>
-            {chips.length > 0 && (
-              <div className="mt-1 flex flex-wrap gap-1">
-                {chips.map((c, i) => (
-                  <span
-                    key={i}
-                    className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink-secondary"
-                  >
-                    {c}
-                  </span>
-                ))}
-              </div>
-            )}
-            {(p.notes ||
-              kind.fields.some((f) => f.multiline && p.details[f.key])) && (
-              <p className="mt-1 line-clamp-2 text-xs text-ink-muted">
-                {[
-                  ...kind.fields
-                    .filter((f) => f.multiline)
-                    .map((f) => p.details[f.key]),
-                  p.notes,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            )}
           </div>
           {p.canEdit && (
             <div className="flex items-center gap-3 text-xs">
@@ -276,6 +283,123 @@ function Row({
       )}
       {error && <p className="mt-1 text-sm text-red-300">{error}</p>}
     </li>
+  );
+}
+
+/**
+ * A part's reference photo (4:3): a thumbnail that opens the full photo, and for those who can edit it,
+ * add / change / remove. Saves straight away.
+ */
+function PartPhoto({
+  p,
+  onSaved,
+  onError,
+}: {
+  p: CatalogItem;
+  onSaved: () => void;
+  onError: (e: string | null) => void;
+}) {
+  const [cropping, setCropping] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const url = p.photoV ? partPhotoUrl(p.id, p.photoV) : null;
+  const send = async (init: RequestInit) => {
+    setBusy(true);
+    onError(null);
+    try {
+      const res = await fetch(`/api/catalog/parts/${p.id}/photo`, init);
+      if (!res.ok)
+        return onError(
+          ((await res.json().catch(() => ({}))) as { error?: string }).error ??
+            "The photo didn't save",
+        );
+      onSaved();
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (cropping)
+    return (
+      <div className="w-[17rem] shrink-0">
+        <PhotoCropper
+          src={cropping}
+          aspect={4 / 3}
+          outWidth={800}
+          hint="Drag to place the part; zoom to fill the window."
+          onDone={(crop) => {
+            setCropping(null);
+            send({
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                image: crop.dataUrl,
+                width: crop.width,
+                height: crop.height,
+              }),
+            });
+          }}
+          onCancel={() => setCropping(null)}
+        />
+      </div>
+    );
+  if (!url && !p.canEdit) return null;
+  return (
+    <div className="flex w-20 shrink-0 flex-col items-center gap-1">
+      {url ? (
+        <a href={url} target="_blank" rel="noreferrer" title="Open the photo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={url}
+            alt={`${p.brand} ${p.name}`}
+            loading="lazy"
+            className="aspect-[4/3] w-20 rounded border border-line object-cover"
+          />
+        </a>
+      ) : null}
+      {p.canEdit && (
+        <div className="flex flex-wrap justify-center gap-x-2 text-[11px]">
+          <label
+            className={`cursor-pointer text-ink-secondary hover:text-accent ${
+              url
+                ? ""
+                : "flex aspect-[4/3] w-20 items-center justify-center rounded border border-dashed border-line text-center"
+            }`}
+          >
+            {busy ? "Saving…" : url ? "Change" : "Add photo"}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              aria-label={`Photo of ${p.brand} ${p.name}`}
+              disabled={busy}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                try {
+                  setCropping((await resizeImage(file, 2000)).dataUrl);
+                } catch (err) {
+                  onError(
+                    err instanceof Error
+                      ? err.message
+                      : "Couldn't read that photo",
+                  );
+                }
+              }}
+            />
+          </label>
+          {url && (
+            <button
+              type="button"
+              className="text-ink-muted hover:text-red-300"
+              disabled={busy}
+              onClick={() => send({ method: "DELETE" })}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

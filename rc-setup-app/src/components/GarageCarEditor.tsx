@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { resizeImage, type ResizedImage } from "@/lib/resizeImage";
 import { PhotoCropper } from "./PhotoCropper";
+import { photoFor, type PickOption } from "@/lib/catalogPicks";
 import {
   createGarageCar,
   deleteGarageCar,
@@ -32,12 +33,14 @@ export function GarageCarEditor({
   chassis,
   motors,
   escs,
+  bodies = [],
   onClose,
 }: {
   car: EditableCar | null; // null = new car
   chassis: ChassisChoice[];
   motors: PartChoice[];
   escs: PartChoice[];
+  bodies?: PickOption[]; // catalog bodies to pick from, some with a photo
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -281,9 +284,25 @@ export function GarageCarEditor({
           className={`${input} mt-0.5`}
           value={f.body}
           onChange={(e) => set({ body: e.target.value })}
-          placeholder="e.g. Porsche 911 GT3 R"
+          placeholder="Pick from the catalog or type, e.g. Porsche 911 GT3 R"
           aria-label="Body"
+          list="garage-bodies"
         />
+        <datalist id="garage-bodies">
+          {bodies.map((o, i) => (
+            <option key={i} value={o.value} label={o.label}>
+              {o.label}
+            </option>
+          ))}
+        </datalist>
+        {photoFor(bodies, f.body) && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={photoFor(bodies, f.body)}
+            alt={`${f.body} photo`}
+            className="mt-1.5 aspect-[4/3] w-40 rounded-md border border-line object-cover"
+          />
+        )}
       </label>
 
       <div className="grid gap-3 sm:grid-cols-2">

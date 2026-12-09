@@ -1,7 +1,12 @@
 // Setup pickers fed from the parts catalog (plus anything in My Parts), so a setup can name a shock oil,
 // spring, diff fluid, tire, sauce or body without adding it to My Parts first. Shared by server and client.
 
-export type PickOption = { value: string; label: string };
+/** `photo`: the catalog part's reference photo, when it has one. */
+export type PickOption = { value: string; label: string; photo?: string };
+
+/** Link to a catalog part's photo; `v` (its saved time) makes each version cacheable for good. */
+export const partPhotoUrl = (id: string, v: number) =>
+  `/api/catalog/parts/${id}/photo?v=${v}`;
 export type PickCategory =
   "shock_oil" | "springs" | "diff_fluid" | "tires" | "sauce" | "bodies";
 export const PICK_CATEGORIES: PickCategory[] = [
@@ -17,6 +22,8 @@ type PartLike = {
   brand: string | null;
   name: string;
   details: Record<string, string>;
+  id?: string;
+  photoV?: number | null;
 };
 
 /** What a part puts in a setup box, and how it's shown in the list. */
@@ -65,9 +72,17 @@ export function pickOptions(
   const seen = new Set<string>();
   for (const p of [...mine, ...catalog]) {
     const o = pickOption(category, p);
-    if (!o || seen.has(o.value + "|" + o.label)) continue;
-    seen.add(o.value + "|" + o.label);
-    out.push(o);
+    if (!o) continue;
+    const photo = p.id && p.photoV ? partPhotoUrl(p.id, p.photoV) : undefined;
+    const key = o.value + "|" + o.label;
+    if (seen.has(key)) {
+      // Your own copy of a catalog part still shows the catalog's photo
+      const prev = out.find((x) => x.value + "|" + x.label === key);
+      if (prev && !prev.photo && photo) prev.photo = photo;
+      continue;
+    }
+    seen.add(key);
+    out.push(photo ? { ...o, photo } : o);
   }
   return out;
 }
@@ -93,3 +108,10 @@ export function pickCategoryFor(
 }
 
 export const pickListId = (c: string) => `catpick-${c}`;
+
+/** The photo for whatever a box holds, matched by value (the first option with a photo). */
+export function photoFor(options: PickOption[] | undefined, value: string) {
+  const v = value.trim().toLowerCase();
+  if (!v || !options) return undefined;
+  return options.find((o) => o.photo && o.value.toLowerCase() === v)?.photo;
+}

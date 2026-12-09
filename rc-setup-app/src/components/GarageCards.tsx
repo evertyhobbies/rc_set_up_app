@@ -8,6 +8,7 @@ import {
   type EditableCar,
   type PartChoice,
 } from "./GarageCarEditor";
+import type { PickOption } from "@/lib/catalogPicks";
 
 export type CardCar = EditableCar & {
   chassis: string;
@@ -28,17 +29,19 @@ export function GarageCards({
   chassis,
   motors,
   escs,
+  bodies,
   startAdding,
 }: {
   cars: CardCar[];
   chassis: ChassisChoice[];
   motors: PartChoice[];
   escs: PartChoice[];
+  bodies: PickOption[];
   startAdding: boolean;
 }) {
   const [adding, setAdding] = useState(startAdding || cars.length === 0);
   const [editing, setEditing] = useState<string | null>(null);
-  const editorProps = { chassis, motors, escs };
+  const editorProps = { chassis, motors, escs, bodies };
 
   return (
     <>

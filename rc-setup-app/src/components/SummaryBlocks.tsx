@@ -10,6 +10,7 @@ import {
   type SummaryExtras,
 } from "@/lib/summaryBlocks";
 import { valueKey, type SheetValues } from "@/lib/sheetValues";
+import { photoFor } from "@/lib/catalogPicks";
 import { GearingBlock } from "./GearingBlock";
 
 type Common = {
@@ -37,6 +38,7 @@ export function SummaryExtrasView({
             block={k}
             ids={extras.blocks[k]!}
             carDefaults={extras.carDefaults}
+            picks={extras.picks}
             off={extras.off[k] ?? []}
             {...common}
           />
@@ -74,6 +76,7 @@ function SummaryBlock({
   block,
   ids,
   carDefaults,
+  picks,
   off,
   values,
   editable,
@@ -85,6 +88,7 @@ function SummaryBlock({
   block: BlockKey;
   ids: Record<string, string>;
   carDefaults: SummaryExtras["carDefaults"];
+  picks?: SummaryExtras["picks"];
   off: string[];
 }) {
   const def = BLOCKS[block];
@@ -126,6 +130,10 @@ function SummaryBlock({
     const changed = was !== null && was !== local[f.key];
     const wide = f.kind !== "number";
     const listId = f.part ? `catpick-${f.part}` : undefined;
+    // A catalog part with a reference photo (a body…) shows it under the box
+    const photo = f.part
+      ? photoFor(picks?.[f.part], local[f.key] || fallback)
+      : undefined;
     return (
       <label
         key={f.key}
@@ -169,6 +177,23 @@ function SummaryBlock({
         )}
         {changed && (
           <span className="text-[10px] text-warn">was {was || "—"}</span>
+        )}
+        {photo && (
+          <a
+            href={photo}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 block w-full max-w-[14rem]"
+            title="Open the photo"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={photo}
+              alt={`${local[f.key] || fallback} photo`}
+              className="aspect-[4/3] w-full rounded border border-line object-cover"
+              loading="lazy"
+            />
+          </a>
         )}
       </label>
     );
