@@ -88,7 +88,7 @@ export function CatalogParts({
       />
 
       <nav
-        className="flex gap-1 overflow-x-auto rounded-lg border border-line bg-surface-1 p-1"
+        className="flex flex-wrap gap-1 rounded-lg border border-line bg-surface-1 p-1"
         aria-label="Part categories"
       >
         {PART_KINDS.map((k) => (
