@@ -162,6 +162,13 @@
       "when": 1797400000000,
       "tag": "0022_garage_cars",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797410000000,
+      "tag": "0023_gearing",
+      "breakpoints": true
     }
   ]
 }

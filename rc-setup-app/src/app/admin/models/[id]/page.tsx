@@ -7,6 +7,8 @@ import { rows, isUuid } from "@/lib/rows";
 import { templateForModel } from "@/lib/templates";
 import { ensureMaster } from "@/lib/modelSetups";
 import { firstCarOn } from "@/lib/garage";
+import { parseGearing } from "@/lib/gearing";
+import { GearingSettings } from "@/components/GearingSettings";
 import { suggestSlots, type Slot, type Zone } from "@/lib/summarySlots";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { SheetImporter } from "@/components/SheetImporter";
@@ -123,6 +125,14 @@ export default async function AdminModelPage({
           <div className="mb-2 text-xs font-medium text-ink-secondary">Drawing</div>
           <DrawingEditor carModelId={model.id} drawing={drawing} />
         </div>
+        <div className="mb-4">
+          <GearingSettings
+            templateId={template.id}
+            path={path}
+            boxes={template.custom ? [] : boxes.map((b) => ({ name: b.pdf_field, label: b.label }))}
+            initial={await gearingInitial(template.id, template.gearing)}
+          />
+        </div>
         {template.custom ? (
           <p className="text-sm text-ink-muted">
             The custom sheet <i>is</i> the summary layout. <Link href={`${path}/builder`} className="text-accent">Edit it here</Link>.
@@ -160,4 +170,15 @@ export default async function AdminModelPage({
       </section>
     </main>
   );
+}
+
+/** The gearing form's starting values: the picked boxes by name (a field the sheet doesn't hold is "none"). */
+async function gearingInitial(templateId: string, raw: unknown) {
+  const g = parseGearing(raw);
+  if (!g) return { show: false, pinionBox: "", spurBox: "", internalBox: "", internalDefault: "" };
+  const ws = await rows<{ pdf_field: string; field_id: string }>(sql`
+    SELECT DISTINCT ON (field_id) pdf_field, field_id FROM sheet_widgets
+     WHERE template_id = ${templateId} AND field_id IN (${g.pinion}, ${g.spur}, ${g.internal})`);
+  const box = (id: string) => ws.find((w) => w.field_id === id)?.pdf_field ?? "";
+  return { show: true, pinionBox: box(g.pinion), spurBox: box(g.spur), internalBox: box(g.internal), internalDefault: g.internalDefault ? String(g.internalDefault) : "" };
 }

@@ -9,6 +9,7 @@ import { getDrawing } from "@/lib/drawing";
 import { findMaster } from "@/lib/modelSetups";
 import { isUuid } from "@/lib/rows";
 import { templateForModel } from "@/lib/templates";
+import { parseGearing } from "@/lib/gearing";
 
 export const dynamic = "force-dynamic";
 
@@ -36,5 +37,5 @@ export async function GET(req: NextRequest) {
     if (m) base = { id: m.id, label: "Master" };
   }
   const [areas, drawing, values] = await Promise.all([loadCustomAreas(template.id), getDrawing(model), base ? setupValueMap(base.id) : Promise.resolve({})]);
-  return NextResponse.json({ custom: true, areas, drawing, values, base });
+  return NextResponse.json({ custom: true, areas, drawing, values, base, gearing: parseGearing(template.gearing) });
 }
