@@ -3,7 +3,7 @@ import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { NavBar } from "@/components/NavBar";
 import { currentPrefs, currentUser } from "@/lib/currentUser";
-import { accentVars } from "@/lib/theme";
+import { themeVars } from "@/lib/theme";
 import type { CSSProperties } from "react";
 
 const sans = IBM_Plex_Sans({
@@ -33,7 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       lang="en"
       className={`${sans.variable} ${mono.variable}`}
       data-theme={prefs.theme}
-      style={accentVars(prefs) as CSSProperties}
+      style={themeVars(prefs) as CSSProperties}
     >
       <body className="bg-surface-0 font-sans">
         {me && <NavBar name={me.name ?? me.email} image={me.image} />}
