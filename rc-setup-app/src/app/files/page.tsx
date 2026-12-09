@@ -7,7 +7,7 @@ import { FILE_KINDS } from "@/lib/fileKinds";
 
 export const dynamic = "force-dynamic";
 
-type Row = { id: string; kind: string; title: string; size: number | null; model_id: string; model: string };
+type Row = { id: string; kind: string; title: string; size: number | null; url: string | null; has_file: boolean; model_id: string; model: string };
 type ModelRow = { id: string; model: string; manufacturer: string; downloads_url: string | null; can_edit: boolean };
 
 /** Every model/year's reference files: manuals, parts lists, exploded views. */
@@ -16,7 +16,7 @@ export default async function FilesPage() {
   const userId = me.id;
   const admin = me.role === "admin";
   const files = await rows<Row>(sql`
-    SELECT f.id, f.kind, f.title, f.size, m.id AS model_id, m.manufacturer || ' ' || m.name AS model
+    SELECT f.id, f.kind, f.title, f.size, f.url, f.pathname IS NOT NULL AS has_file, m.id AS model_id, m.manufacturer || ' ' || m.name AS model
       FROM model_files f JOIN car_models m ON m.id = f.car_model_id
      WHERE m.owner_id IS NULL OR m.owner_id = ${userId}
      ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST, f.kind, f.title`);
@@ -58,12 +58,23 @@ export default async function FilesPage() {
             {list.length === 0 && <p className="text-sm text-ink-muted">No uploaded files yet.</p>}
             <ul className={`divide-y divide-line/60 rounded-md border border-line bg-surface-1 ${list.length ? "" : "hidden"}`}>
               {list.map((f) => (
-                <li key={f.id}>
-                  <a href={`/api/files/${f.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2">
-                    <span className="w-24 shrink-0 font-mono text-[10px] uppercase text-ink-muted">{FILE_KINDS[f.kind] ?? f.kind}</span>
-                    <span className="flex-1 truncate text-sm text-ink-primary">{f.title}</span>
-                    <span className="font-mono text-[11px] text-ink-muted">{f.size ? `${(f.size / 1048576).toFixed(1)} MB` : ""}</span>
+                <li key={f.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2">
+                  <span className="w-24 shrink-0 font-mono text-[10px] uppercase text-ink-muted">{FILE_KINDS[f.kind] ?? f.kind}</span>
+                  <a
+                    href={f.has_file ? `/api/files/${f.id}` : (f.url ?? "#")}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 truncate text-sm text-ink-primary hover:text-accent"
+                  >
+                    {f.title}
+                    {!f.has_file && " ↗"}
                   </a>
+                  <span className="font-mono text-[11px] text-ink-muted">{f.size ? `${(f.size / 1048576).toFixed(1)} MB` : ""}</span>
+                  {f.has_file && f.url && (
+                    <a href={f.url} target="_blank" rel="noreferrer" className="text-xs text-accent" title={f.url}>
+                      Link ↗
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>

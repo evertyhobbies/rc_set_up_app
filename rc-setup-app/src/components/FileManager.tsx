@@ -7,11 +7,20 @@ import { btnPrimary, input } from "./PageHeader";
 import { FILE_KINDS } from "@/lib/fileKinds";
 
 
-type FileRow = { id: string; kind: string; title: string; filename: string; size: number | null; createdAt: string };
+type FileRow = {
+  id: string;
+  kind: string;
+  title: string;
+  filename: string | null;
+  size: number | null;
+  url?: string | null;
+  hasFile?: boolean;
+  createdAt: string;
+};
 
 const mb = (n: number | null) => (n ? `${(n / 1024 / 1024).toFixed(1)} MB` : "");
 
-/** Upload and list a model/year's reference files (private Vercel Blob). */
+/** Upload and list a model/year's reference files (private Vercel Blob), each with an optional link — or a link alone. */
 export function FileManager({ carModelId, files, readOnly = false }: { carModelId: string; files: FileRow[]; readOnly?: boolean }) {
   const router = useRouter();
   const [kind, setKind] = useState("manual");
@@ -20,12 +29,29 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [link, setLink] = useState("");
+  const [editingLink, setEditingLink] = useState<string | null>(null);
+  const [linkDraft, setLinkDraft] = useState("");
 
   async function send() {
-    if (!file) return;
+    if (!file && !link.trim()) return;
     setError(null);
     setProgress(0);
     try {
+      if (!file) {
+        // A link on its own
+        const res = await fetch("/api/files", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ carModelId, kind, title: title.trim() || FILE_KINDS[kind], url: link.trim() }),
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't save the link");
+        setLink("");
+        setTitle("");
+        setProgress(null);
+        router.refresh();
+        return;
+      }
       const safe = file.name.replace(/[^\w.\-]+/g, "_");
       const blob = await upload(`models/${carModelId}/${safe}`, file, {
         access: "private",
@@ -45,11 +71,13 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
           pathname: blob.pathname,
           contentType: blob.contentType,
           size: file.size,
+          url: link.trim() || undefined,
         }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't save the file record");
       setFile(null);
       setTitle("");
+      setLink("");
       setProgress(null);
       router.refresh();
     } catch (e) {
@@ -57,6 +85,18 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
       setError(/token|BLOB_|store/i.test(msg) ? `File storage isn't connected yet (${msg}). Connect a Vercel Blob store to this project.` : msg);
       setProgress(null);
     }
+  }
+
+  async function saveLink(id: string) {
+    setError(null);
+    const res = await fetch(`/api/files/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: linkDraft.trim() }),
+    });
+    if (!res.ok) return setError((await res.json().catch(() => ({}))).error ?? "Couldn't save the link");
+    setEditingLink(null);
+    router.refresh();
   }
 
   async function remove(id: string) {
@@ -71,13 +111,50 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
       {files.length > 0 ? (
         <ul className="divide-y divide-line/60 rounded-md border border-line">
           {files.map((f) => (
-            <li key={f.id} className="flex items-center gap-3 px-3 py-2">
+            <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
               <span className="w-24 shrink-0 font-mono text-[10px] uppercase text-ink-muted">{FILE_KINDS[f.kind] ?? f.kind}</span>
-              <a href={`/api/files/${f.id}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-sm text-ink-primary hover:text-accent">
+              <a
+                href={f.hasFile === false ? (f.url ?? "#") : `/api/files/${f.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="min-w-0 flex-1 truncate text-sm text-ink-primary hover:text-accent"
+              >
                 {f.title}
+                {f.hasFile === false && " ↗"}
               </a>
               <span className="font-mono text-[11px] text-ink-muted">{mb(f.size)}</span>
-              <a href={`/api/files/${f.id}?download=1`} className="text-xs text-accent">Download</a>
+              {f.hasFile !== false && f.url && (
+                <a href={f.url} target="_blank" rel="noreferrer" className="text-xs text-accent" title={f.url}>
+                  Link ↗
+                </a>
+              )}
+              {f.hasFile !== false && <a href={`/api/files/${f.id}?download=1`} className="text-xs text-accent">Download</a>}
+              {!readOnly && editingLink !== f.id && (
+                <button
+                  onClick={() => {
+                    setEditingLink(f.id);
+                    setLinkDraft(f.url ?? "");
+                  }}
+                  className="text-xs text-ink-muted hover:text-accent"
+                >
+                  {f.url ? "Edit link" : "Add link"}
+                </button>
+              )}
+              {!readOnly && editingLink === f.id && (
+                <span className="flex w-full items-center gap-2 sm:pl-[108px]">
+                  <input
+                    className={`${input} flex-1 py-1 text-xs`}
+                    value={linkDraft}
+                    onChange={(e) => setLinkDraft(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && saveLink(f.id)}
+                    placeholder="https://…"
+                    aria-label={`Link for ${f.title}`}
+                    autoFocus
+                  />
+                  <button onClick={() => saveLink(f.id)} className="text-xs text-accent">Save</button>
+                  <button onClick={() => setEditingLink(null)} className="text-xs text-ink-muted">Cancel</button>
+                </span>
+              )}
               {!readOnly &&
                 (removing === f.id ? (
                   <span className="text-xs text-ink-muted">Removing…</span>
@@ -103,9 +180,17 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
             accept="application/pdf,image/*"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
-          <button onClick={send} disabled={!file || progress !== null} className={btnPrimary}>
-            {progress !== null ? `${progress}%` : "Upload"}
+          <button onClick={send} disabled={(!file && !link.trim()) || progress !== null} className={btnPrimary}>
+            {progress !== null ? (file ? `${progress}%` : "Saving…") : file || !link.trim() ? "Upload" : "Save link"}
           </button>
+          <input
+            className={`${input} sm:col-span-4`}
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            placeholder="Link (optional) — the maker's page or PDF. Add it with a file, or on its own."
+            aria-label="Link"
+            inputMode="url"
+          />
           {error && <p className="text-sm text-red-300 sm:col-span-4">{error}</p>}
         </div>
       )}

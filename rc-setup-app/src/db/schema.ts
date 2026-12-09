@@ -285,8 +285,9 @@ export const modelFiles = pgTable("model_files", {
     .references(() => carModels.id, { onDelete: "cascade" }),
   kind: text("kind").notNull(), // manual | parts_list | exploded_view | other
   title: text("title").notNull(),
-  filename: text("filename").notNull(),
-  pathname: text("pathname").notNull(), // Blob pathname
+  filename: text("filename"), // null for a link-only entry
+  pathname: text("pathname"), // Blob pathname; null for a link-only entry
+  url: text("url"), // a link to the file or the maker's page (with or without an upload)
   contentType: text("content_type"),
   size: integer("size"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
