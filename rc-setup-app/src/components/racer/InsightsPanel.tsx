@@ -52,6 +52,8 @@ const fmtDay = (d: string) =>
     month: "short",
     day: "numeric",
   });
+/** One key per driver however LiveRC capitalised or spaced the name ("Dustin Rhodes" = "DUSTIN  RHODES"). */
+const dk = (d: string) => d.toUpperCase().replace(/\s+/g, " ").trim();
 const title = (d: string) =>
   d.toLowerCase().replace(/(^|\s|-)\S/g, (c) => c.toUpperCase());
 const carName = (t: Tx) =>
@@ -163,8 +165,9 @@ export function InsightsPanel({
     for (const r of runs)
       for (const f of r.field) {
         const v = f.s.best;
-        if (ok(v) && (!best.has(f.driver) || v < best.get(f.driver)!))
-          best.set(f.driver, v);
+        const key = dk(f.driver);
+        if (!best.has(key)) best.set(key, Infinity);
+        if (ok(v) && v < best.get(key)!) best.set(key, v);
       }
     return [...best.entries()].sort((a, b) => a[1] - b[1]).map(([d]) => d);
   }, [runs, one]);
@@ -172,6 +175,8 @@ export function InsightsPanel({
     () => setDrivers((ds) => ds.filter((d) => classDrivers.includes(d))),
     [classDrivers],
   );
+  const toggleDriver = (d: string) =>
+    setDrivers((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d].slice(-5)));
 
   const range = data?.range;
   const joined = range ? range.from !== range.baseFrom || range.to !== range.baseTo : false;
@@ -281,21 +286,12 @@ export function InsightsPanel({
             <Chip on={field} onClick={() => setField((f) => !f)}>
               Class field
             </Chip>
-            {classDrivers.slice(0, 12).map((d) => (
-              <Chip
-                key={d}
-                on={drivers.includes(d)}
-                onClick={() =>
-                  setDrivers((ds) =>
-                    ds.includes(d)
-                      ? ds.filter((x) => x !== d)
-                      : [...ds, d].slice(-5),
-                  )
-                }
-              >
+            {[...classDrivers.slice(0, 10), ...drivers.filter((d) => !classDrivers.slice(0, 10).includes(d))].map((d) => (
+              <Chip key={d} on={drivers.includes(d)} onClick={() => toggleDriver(d)}>
                 {title(d)}
               </Chip>
             ))}
+            <DriverPicker all={classDrivers} picked={drivers} onPick={toggleDriver} />
           </>
         ) : (
           <span className="text-xs text-ink-muted">
@@ -356,6 +352,70 @@ function Chip({
     >
       {children}
     </button>
+  );
+}
+
+/** "+ Driver": search every driver in your class over these days, beyond the quick picks. */
+function DriverPicker({ all, picked, onPick }: { all: string[]; picked: string[]; onPick: (d: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const words = dk(q).split(" ").filter(Boolean);
+  const list = all.filter((d) => words.every((w) => d.includes(w)));
+  return (
+    <div ref={box} className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="rounded-full border border-dashed border-line px-2.5 py-0.5 text-xs text-ink-secondary hover:border-accent/40 hover:text-ink-primary"
+      >
+        + Driver
+      </button>
+      {open && (
+        <div className="absolute left-0 z-20 mt-1 w-64 rounded-lg border border-line bg-surface-1 p-2 shadow-lg">
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setOpen(false);
+              if (e.key === "Enter" && list[0]) {
+                onPick(list[0]);
+                setQ("");
+              }
+            }}
+            placeholder="Search drivers in your class"
+            aria-label="Search drivers"
+            className="w-full rounded-md border border-line bg-surface-2 px-2 py-1 text-xs text-ink-primary outline-none focus:border-accent"
+          />
+          <ul className="mt-1 max-h-56 overflow-auto text-xs">
+            {list.map((d) => (
+              <li key={d}>
+                <button
+                  onClick={() => onPick(d)}
+                  className={`flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-surface-2 ${picked.includes(d) ? "text-accent" : "text-ink-primary"}`}
+                >
+                  {title(d)}
+                  {picked.includes(d) && <span aria-hidden="true">✓</span>}
+                </button>
+              </li>
+            ))}
+            {!list.length && (
+              <li className="px-2 py-1.5 text-ink-muted">
+                No driver by that name in your class on these days. Join more days to widen the list.
+              </li>
+            )}
+          </ul>
+          <p className="mt-1 px-2 text-[10px] text-ink-muted">{all.length} drivers in your class · up to 5 on the chart</p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -487,9 +547,10 @@ function Summary({
     for (const f of r.field) {
       const v = f.s[stat.key];
       if (!ok(v)) continue;
-      const cur = per.get(f.driver);
+      const key = dk(f.driver);
+      const cur = per.get(key);
       if (cur === undefined || (stat.higher ? v > cur : v < cur))
-        per.set(f.driver, v);
+        per.set(key, v);
     }
   const all = [...per.entries()];
   const top = all.sort((a, b) => (stat.higher ? b[1] - a[1] : a[1] - b[1]))[0];
@@ -595,7 +656,10 @@ function Chart({
     series.push({
       name: title(d),
       pts: runs.map((r) => {
-        const v = r.field.find((f) => f.driver === d)?.s[k];
+        const v = bestOf(
+          r.field.filter((f) => dk(f.driver) === d).map((f) => f.s[k]),
+          stat.higher,
+        );
         return v !== undefined && ok(v) ? v : null;
       }),
       color: DRIVER_COLORS[i % DRIVER_COLORS.length],
@@ -710,7 +774,13 @@ function Chart({
               />
             )}
             {b.show && (
-              <text x={Math.max(L, xs(b.i) - 4)} y={H - 8} fontSize={10} fill="rgb(var(--ink-muted))">
+              <text
+                x={xs(b.i) > W - 90 ? W - R : Math.max(L, xs(b.i) - 4)}
+                textAnchor={xs(b.i) > W - 90 ? "end" : "start"}
+                y={H - 8}
+                fontSize={10}
+                fill="rgb(var(--ink-muted))"
+              >
                 {b.label}
               </text>
             )}
@@ -722,7 +792,7 @@ function Chart({
               key={r.key}
               x={xs(i)}
               y={H - B + 14}
-              textAnchor="middle"
+              textAnchor={xs(i) > W - 24 ? "end" : "middle"}
               fontSize={9}
               fill="rgb(var(--ink-secondary))"
             >
