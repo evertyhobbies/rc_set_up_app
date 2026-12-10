@@ -183,7 +183,7 @@ export default async function AdminModelPage({
         <p className="mb-3 mt-1 text-sm text-ink-secondary">Manual, parts list, exploded view and anything else for this model/year.</p>
         <FileManager
           carModelId={model.id}
-          files={files.map((f) => ({ id: f.id, kind: f.kind, title: f.title, filename: f.filename, size: f.size, url: f.url, hasFile: !!f.pathname, createdAt: f.createdAt.toISOString() }))}
+          files={files.map((f) => ({ id: f.id, kind: f.kind, title: f.title, filename: f.filename, size: f.size, url: f.url, hasFile: !!f.pathname, pending: f.status === "pending", createdAt: f.createdAt.toISOString() }))}
         />
       </section>
     </main>

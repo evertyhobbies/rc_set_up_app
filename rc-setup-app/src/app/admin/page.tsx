@@ -35,10 +35,18 @@ export default async function AdminPage() {
   const [{ n: partsCount }] = await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM catalog_parts WHERE owner_id IS NULL OR owner_id = ${me.id}`);
   const [tx] = await rows<{ n: number; aliases: string | null }>(sql`
     SELECT count(*)::int AS n, string_agg(coalesce(class_label, number), ' · ' ORDER BY sort_order) AS aliases FROM transponders WHERE user_id = ${me.id}`);
+  // Racers' files waiting for an admin
+  const [{ n: waiting }] =
+    me.role === "admin" ? await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM model_files WHERE status = 'pending'`) : [{ n: 0 }];
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-8">
       <PageHeader title="App setup" sub="Your transponders, the model database and who can sign in" />
+      {waiting > 0 && (
+        <Link href="/files" className="mb-6 block rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn hover:border-warn">
+          {waiting} file{waiting === 1 ? "" : "s"} from racers waiting for your review →
+        </Link>
+      )}
 
       <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-muted">My racing info</h2>
       <div className="mb-8 grid gap-2 sm:grid-cols-2">
