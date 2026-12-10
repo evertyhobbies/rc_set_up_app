@@ -102,6 +102,11 @@ export const setupTemplates = pgTable("setup_templates", {
   blocks: jsonb("blocks"),
   // Set on a racer's own sheet (uploaded from a garage car): only they see and use it
   ownerId: uuid("owner_id"),
+  // A racer's own version of the chassis's layout: their cars on that chassis use it
+  personal: boolean("personal").notNull().default(false),
+  basedOn: uuid("based_on"), // the default it was copied from
+  basedOnHash: text("based_on_hash"), // that default's layout fingerprint at copy time (lib/layouts)
+  retiredAt: timestamp("retired_at"), // set when the racer went back to the default
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

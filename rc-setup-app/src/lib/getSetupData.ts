@@ -11,6 +11,7 @@ import {
   garageCars,
 } from "@/db/schema";
 import { ownedSetup } from "./currentUser";
+import { layoutForChassis } from "./templates";
 import { evaluateFormula, ComputeContext } from "./compute";
 
 export type RenderField = {
@@ -47,12 +48,14 @@ export async function getSetupData(setupId: string) {
     ? await db.select().from(setupTemplates).where(eq(setupTemplates.id, car.templateId))
     : garage?.templateId
       ? await db.select().from(setupTemplates).where(eq(setupTemplates.id, garage.templateId))
-      : await db
-          .select()
-          .from(setupTemplates)
-          .where(and(eq(setupTemplates.carModelId, setup.carModelId ?? ""), isNull(setupTemplates.ownerId)))
-          .orderBy(desc(setupTemplates.version))
-          .limit(1);
+      : setup.garageCarId && setup.carModelId
+        ? [await layoutForChassis(setup.carModelId, setup.userId)]
+        : await db
+            .select()
+            .from(setupTemplates)
+            .where(and(eq(setupTemplates.carModelId, setup.carModelId ?? ""), isNull(setupTemplates.ownerId)))
+            .orderBy(desc(setupTemplates.version))
+            .limit(1);
   if (!template) return null;
   const [model] = await db
     .select()

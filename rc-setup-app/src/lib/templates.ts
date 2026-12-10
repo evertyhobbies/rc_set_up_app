@@ -1,6 +1,8 @@
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { carModels, setupTemplates, templateSections, templateFields } from "@/db/schema";
+import { currentUserId } from "./currentUser";
+import { personalTemplate } from "./layouts";
 
 /**
  * The template a new car of this model should use: the model's latest
@@ -55,14 +57,19 @@ export async function templateForModel(carModelId: string) {
 
 /**
  * The sheet a garage car uses: the one picked for it (a sheet from App Setup, or the racer's own upload),
- * else its chassis's own.
+ * else the racer's own version of the chassis's layout, else the chassis's default.
  */
-export async function templateForCar(car: { chassisId: string; templateId: string | null }) {
+export async function templateForCar(car: { chassisId: string; templateId: string | null }, userId?: string) {
   if (car.templateId) {
     const [t] = await db.select().from(setupTemplates).where(eq(setupTemplates.id, car.templateId));
     if (t) return t;
   }
-  return templateForModel(car.chassisId);
+  return layoutForChassis(car.chassisId, userId ?? (await currentUserId()));
+}
+
+/** The layout a racer's cars on a chassis use: their own version if they made one, else the default. */
+export async function layoutForChassis(carModelId: string, userId: string) {
+  return (await personalTemplate(userId, carModelId)) ?? (await templateForModel(carModelId));
 }
 
 /** Copy hand-built sections and fields (not the imported "sheet" section). */

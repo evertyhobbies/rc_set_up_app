@@ -16,7 +16,9 @@ import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { SheetImporter } from "@/components/SheetImporter";
 import { SlotEditor } from "@/components/SlotEditor";
 import { FileManager } from "@/components/FileManager";
-import { canEditModel } from "@/lib/currentUser";
+import { canEditModel, canSeeModel, currentUser } from "@/lib/currentUser";
+import { layoutHash, personalTemplate } from "@/lib/layouts";
+import { LayoutActions } from "@/components/LayoutActions";
 import { DownloadsLinkEditor } from "@/components/DownloadsLink";
 import { DrawingEditor } from "@/components/DrawingEditor";
 import { CustomSheetChoice } from "@/components/CustomSheetChoice";
@@ -36,9 +38,18 @@ export default async function AdminModelPage({
   const { sheet } = await searchParams;
   if (!isUuid(id)) notFound();
   const [model] = await db.select().from(carModels).where(eq(carModels.id, id));
-  if (!model || !(await canEditModel(model.id))) notFound();
-
-  const template = await templateForModel(model.id);
+  if (!model) notFound();
+  // Admins (and a private model's owner) edit the default layout. Other racers see it, and can make their own version.
+  const editsDefault = await canEditModel(model.id);
+  if (!editsDefault && !(await canSeeModel(model.id))) notFound();
+  const me = await currentUser();
+  const def = await templateForModel(model.id);
+  const mine = editsDefault ? null : await personalTemplate(me.id, model.id);
+  const template = mine ?? def;
+  const canLayout = editsDefault || !!mine;
+  // Has the default changed since the racer copied it?
+  const defaultChanged = !!mine && mine.basedOnHash !== null && (mine.basedOn !== def.id || (await layoutHash(def.id)) !== mine.basedOnHash);
+  const defHasSheet = !!def.sheetName || def.custom;
   // Your master setup on this chassis, through your first garage car built on it (if any)
   const carId = await firstCarOn(model.id);
   const master = carId ? await ensureMaster(carId) : null;
@@ -73,6 +84,12 @@ export default async function AdminModelPage({
         }
       />
 
+      {!editsDefault && (
+        <section className={`mb-6 rounded-md border p-4 ${mine ? "border-accent/40 bg-accent/5" : "border-line bg-surface-1"}`}>
+          <LayoutActions carModelId={model.id} mine={!!mine} defaultChanged={defaultChanged} defHasSheet={defHasSheet} />
+        </section>
+      )}
+
       {/* 1. Setup sheet = the template */}
       <section className="mb-6 rounded-md border border-line bg-surface-1 p-4">
         <h2 className="text-sm font-medium text-ink-primary">1 · Setup sheet</h2>
@@ -82,7 +99,7 @@ export default async function AdminModelPage({
               <div className="text-sm text-ink-primary">Custom setup sheet</div>
               <div className="font-mono text-[11px] text-ink-muted">Built in the app around the drawing · edited on the Summary</div>
             </div>
-            <Link href={`${path}/builder`} className={btnPrimary}>Edit sheet layout</Link>
+            {canLayout && <Link href={`${path}/builder`} className={btnPrimary}>Edit sheet layout</Link>}
           </div>
         ) : hasSheet && sheet !== "replace" ? (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -92,11 +109,15 @@ export default async function AdminModelPage({
                 {template.sheetFilename} · {boxes.length} fillable boxes · the master is edited on this sheet
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Link href={`${path}?sheet=replace`} className={btnGhost}>Replace with newer PDF</Link>
-              <CustomSheetChoice carModelId={model.id} replacing />
-            </div>
+            {canLayout && (
+              <div className="flex flex-wrap gap-2">
+                <Link href={`${path}?sheet=replace`} className={btnGhost}>Replace with newer PDF</Link>
+                <CustomSheetChoice carModelId={model.id} replacing />
+              </div>
+            )}
           </div>
+        ) : !canLayout ? (
+          <p className="mt-1 text-sm text-ink-muted">No setup sheet has been set up for this chassis yet.</p>
         ) : (
           <>
             <p className="mb-4 mt-1 text-sm text-ink-secondary">
@@ -123,15 +144,18 @@ export default async function AdminModelPage({
       </section>
 
       {/* 2. Summary layout */}
+      {canLayout && (
       <section className="mb-6 rounded-md border border-line bg-surface-1 p-4">
         <h2 className="text-sm font-medium text-ink-primary">2 · Summary layout</h2>
         <p className="mb-3 mt-1 text-sm text-ink-secondary">
           Choose which sheet boxes show on the Summary drawing, and where. Values are read-only there and always match the sheet.
         </p>
-        <div className="mb-4 rounded-md border border-line bg-surface-0/40 p-3">
-          <div className="mb-2 text-xs font-medium text-ink-secondary">Drawing</div>
-          <DrawingEditor carModelId={model.id} drawing={drawing} />
-        </div>
+        {editsDefault && (
+          <div className="mb-4 rounded-md border border-line bg-surface-0/40 p-3">
+            <div className="mb-2 text-xs font-medium text-ink-secondary">Drawing</div>
+            <DrawingEditor carModelId={model.id} drawing={drawing} />
+          </div>
+        )}
         <div className="mb-4">
           <GearingSettings
             templateId={template.id}
@@ -167,7 +191,9 @@ export default async function AdminModelPage({
           <p className="text-sm text-ink-muted">Upload the setup sheet first.</p>
         )}
       </section>
+      )}
 
+      {editsDefault && (<>
       {/* 3. Manufacturer download page */}
       <section className="mb-6 rounded-md border border-line bg-surface-1 p-4">
         <h2 className="text-sm font-medium text-ink-primary">3 · Manufacturer download page</h2>
@@ -186,6 +212,7 @@ export default async function AdminModelPage({
           files={files.map((f) => ({ id: f.id, kind: f.kind, title: f.title, filename: f.filename, size: f.size, url: f.url, hasFile: !!f.pathname, pending: f.status === "pending", createdAt: f.createdAt.toISOString() }))}
         />
       </section>
+      </>)}
     </main>
   );
 }

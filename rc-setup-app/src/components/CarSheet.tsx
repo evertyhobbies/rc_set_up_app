@@ -18,6 +18,7 @@ export function CarSheet({
   choices,
   current,
   usingOwn,
+  myVersion,
   picked,
   chassisHasSheet,
   defaultName,
@@ -27,6 +28,7 @@ export function CarSheet({
   choices: SheetChoice[];
   current: string | null; // the sheet's name, or null when the car has none yet
   usingOwn: boolean;
+  myVersion: boolean; // the racer's own version of the chassis layout
   picked: boolean; // a sheet other than the chassis's own
   chassisHasSheet: boolean;
   defaultName: string;
@@ -58,14 +60,14 @@ export function CarSheet({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
         <span>
           Sheet: <span className="text-ink-secondary">{current}</span>
-          {usingOwn ? " (your own)" : picked ? " (from App Setup)" : ""}
+          {usingOwn ? " (your own)" : myVersion ? " (my version)" : picked ? " (from App Setup)" : ""}
         </span>
         <button onClick={() => setOpen(true)} className="font-medium text-accent">
           Change sheet
         </button>
         {picked && chassisHasSheet && (
           <button onClick={() => use(null)} disabled={pending} className="font-medium text-accent">
-            Use this chassis&apos;s sheet
+            Use this chassis&apos;s layout
           </button>
         )}
         {error && <span className="text-red-300">{error}</span>}
