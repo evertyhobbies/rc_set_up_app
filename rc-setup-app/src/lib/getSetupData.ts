@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   setups,
@@ -8,6 +8,7 @@ import {
   templateSections,
   templateFields,
   setupValues,
+  garageCars,
 } from "@/db/schema";
 import { ownedSetup } from "./currentUser";
 import { evaluateFormula, ComputeContext } from "./compute";
@@ -38,14 +39,20 @@ export async function getSetupData(setupId: string) {
 
   // Legacy setups hang off a car; model/year setups (master + versions) hang off the model
   const [car] = setup.carId ? await db.select().from(cars).where(eq(cars.id, setup.carId)) : [null];
+  // A garage car may use a sheet picked for it (from App Setup, or its racer's own)
+  const [garage] = setup.garageCarId
+    ? await db.select({ templateId: garageCars.templateId }).from(garageCars).where(eq(garageCars.id, setup.garageCarId))
+    : [null];
   const [template] = car
     ? await db.select().from(setupTemplates).where(eq(setupTemplates.id, car.templateId))
-    : await db
-        .select()
-        .from(setupTemplates)
-        .where(eq(setupTemplates.carModelId, setup.carModelId ?? ""))
-        .orderBy(desc(setupTemplates.version))
-        .limit(1);
+    : garage?.templateId
+      ? await db.select().from(setupTemplates).where(eq(setupTemplates.id, garage.templateId))
+      : await db
+          .select()
+          .from(setupTemplates)
+          .where(and(eq(setupTemplates.carModelId, setup.carModelId ?? ""), isNull(setupTemplates.ownerId)))
+          .orderBy(desc(setupTemplates.version))
+          .limit(1);
   if (!template) return null;
   const [model] = await db
     .select()

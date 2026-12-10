@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { carModels, setupTemplates, templateSections, templateFields } from "@/db/schema";
 
@@ -14,7 +14,7 @@ export async function templateForModel(carModelId: string) {
   const [existing] = await db
     .select()
     .from(setupTemplates)
-    .where(eq(setupTemplates.carModelId, carModelId))
+    .where(and(eq(setupTemplates.carModelId, carModelId), isNull(setupTemplates.ownerId)))
     .orderBy(desc(setupTemplates.version))
     .limit(1);
   if (existing) return existing;
@@ -44,13 +44,25 @@ export async function templateForModel(carModelId: string) {
       const [source] = await db
         .select()
         .from(setupTemplates)
-        .where(inArray(setupTemplates.carModelId, siblings.map((s) => s.id)))
+        .where(and(inArray(setupTemplates.carModelId, siblings.map((s) => s.id)), isNull(setupTemplates.ownerId)))
         .orderBy(desc(setupTemplates.createdAt))
         .limit(1);
       if (source) await copyLayout(source.id, template.id);
     }
   }
   return template;
+}
+
+/**
+ * The sheet a garage car uses: the one picked for it (a sheet from App Setup, or the racer's own upload),
+ * else its chassis's own.
+ */
+export async function templateForCar(car: { chassisId: string; templateId: string | null }) {
+  if (car.templateId) {
+    const [t] = await db.select().from(setupTemplates).where(eq(setupTemplates.id, car.templateId));
+    if (t) return t;
+  }
+  return templateForModel(car.chassisId);
 }
 
 /** Copy hand-built sections and fields (not the imported "sheet" section). */

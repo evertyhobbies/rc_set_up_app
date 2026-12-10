@@ -11,7 +11,7 @@ import {
 } from "@/db/schema";
 import { isUuid } from "@/lib/rows";
 import { currentUserId } from "@/lib/currentUser";
-import { templateForModel } from "@/lib/templates";
+import { templateForCar } from "@/lib/templates";
 import { getSetupData } from "@/lib/getSetupData";
 import { summaryItems } from "@/lib/summaryData";
 import { valueKey, type SheetValues } from "@/lib/sheetValues";
@@ -67,7 +67,7 @@ export default async function ModelSetupPage({
   if (!model || !setup) notFound();
   const chassisId = model.id;
 
-  const template = await templateForModel(model.id);
+  const template = await templateForCar(car);
   const extras = await loadExtras(template, userId, car.id);
   const view: View = template.custom
     ? "summary"

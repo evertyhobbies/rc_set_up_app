@@ -8,11 +8,14 @@ import { btnPrimary, input } from "./PageHeader";
 /** Upload an editable setup-sheet PDF; parsing and page rendering happen in the browser. */
 export function SheetImporter({
   templateId,
+  prepare,
   defaultName,
   setups,
   doneHref,
 }: {
-  templateId: string;
+  templateId?: string;
+  /** Makes the template to import into when there isn't one yet (a racer's own sheet) */
+  prepare?: () => Promise<string>;
   defaultName: string;
   setups: { id: string; name: string }[];
   doneHref: string;
@@ -51,7 +54,8 @@ export function SheetImporter({
     setError(null);
     try {
       setStatus("Saving sheet layout…");
-      const res = await fetch(`/api/templates/${templateId}/sheet`, {
+      const tid = templateId ?? (await prepare!());
+      const res = await fetch(`/api/templates/${tid}/sheet`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -66,7 +70,7 @@ export function SheetImporter({
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Save failed");
       for (let i = 0; i < parsed.pages.length; i++) {
         setStatus(`Uploading page ${i + 1} of ${parsed.pages.length}…`);
-        const up = await fetch(`/api/templates/${templateId}/sheet/pages/${i}`, {
+        const up = await fetch(`/api/templates/${tid}/sheet/pages/${i}`, {
           method: "PUT",
           headers: { "Content-Type": "image/jpeg" },
           body: parsed.pages[i].image,

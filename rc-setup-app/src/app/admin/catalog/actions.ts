@@ -281,7 +281,7 @@ export async function deleteModel(id: string): Promise<Result> {
            (SELECT count(*)::int FROM garage_cars g WHERE g.chassis_model_id = m.id) AS cars,
            (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id)
              + (SELECT count(*)::int FROM cars c JOIN setup_templates t ON t.id = c.template_id WHERE t.car_model_id = m.id) AS setups,
-           (SELECT count(*)::int FROM setup_templates t WHERE t.car_model_id = m.id AND t.sheet_name IS NOT NULL) AS sheets,
+           (SELECT count(*)::int FROM setup_templates t WHERE t.car_model_id = m.id AND t.sheet_name IS NOT NULL AND t.owner_id IS NULL) AS sheets,
            (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id) AS files
       FROM car_models m WHERE m.id = ${id}`);
   if (!m || !canEditRow(me, m.owner_id))

@@ -25,7 +25,7 @@ export default async function AdminPage() {
   const me = await currentUser();
   const models = await rows<Row>(sql`
     SELECT m.id, m.manufacturer, m.name, m.car_class, m.scale, m.downloads_url,
-           EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND t.sheet_name IS NOT NULL) AS has_sheet,
+           EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND t.sheet_name IS NOT NULL AND t.owner_id IS NULL) AS has_sheet,
            (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id) AS files,
            (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${me.id} AND s.version_no IS NOT NULL) AS versions,
            (SELECT count(*)::int FROM summary_slots ss JOIN setup_templates t ON t.id = ss.template_id WHERE t.car_model_id = m.id) AS slots

@@ -8,7 +8,7 @@ import { loadCustomAreas, setupValueMap } from "@/lib/customSheet";
 import { getDrawing } from "@/lib/drawing";
 import { findMaster } from "@/lib/modelSetups";
 import { isUuid } from "@/lib/rows";
-import { templateForModel } from "@/lib/templates";
+import { templateForCar } from "@/lib/templates";
 import { loadExtras } from "@/lib/summaryExtras";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   const car = await getGarageCar(q.get("car") ?? "");
   if (!car) return NextResponse.json({ error: "Unknown car" }, { status: 404 });
   const model = car.chassisId;
-  const template = await templateForModel(model);
+  const template = await templateForCar(car);
   if (!template.custom) return NextResponse.json({ custom: false });
 
   const userId = await currentUserId();

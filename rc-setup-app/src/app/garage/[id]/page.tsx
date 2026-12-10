@@ -5,7 +5,9 @@ import { db } from "@/db";
 import { carModels, modelFiles } from "@/db/schema";
 import { getGarageCar } from "@/lib/garage";
 import { isUuid } from "@/lib/rows";
-import { templateForModel } from "@/lib/templates";
+import { templateForCar, templateForModel } from "@/lib/templates";
+import { CarSheet, type SheetChoice } from "@/components/CarSheet";
+import { rows } from "@/lib/rows";
 import { ensureMaster, eventDefaults, listVersions } from "@/lib/modelSetups";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { SaveVersionForm } from "@/components/SaveVersionForm";
@@ -35,7 +37,7 @@ export default async function CarPage({
 
   const canEdit = await canEditModel(model.id);
   const me = await currentUser();
-  const template = await templateForModel(model.id);
+  const template = await templateForCar(car);
   const master = await ensureMaster(car.id);
   const [versions, files, defaults, drawing] = await Promise.all([
     listVersions(car.id),
@@ -54,6 +56,20 @@ export default async function CarPage({
     getDrawing(model.id),
   ]);
   const base = `/garage/${car.id}/setups`;
+  const chassisSheet = car.templateId ? await templateForModel(model.id) : template;
+  const choices = await sheetChoices(me.id, model);
+  const sheet = (
+    <CarSheet
+      garageCarId={car.id}
+      masterId={master.id}
+      choices={choices}
+      current={template.sheetName}
+      usingOwn={template.ownerId === me.id}
+      picked={!!car.templateId}
+      chassisHasSheet={!!chassisSheet.sheetName}
+      defaultName={`${model.manufacturer} ${model.name} setup sheet`}
+    />
+  );
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-8">
@@ -78,25 +94,17 @@ export default async function CarPage({
       />
 
       {!template.sheetName ? (
-        <section className="mb-6 rounded-md border border-warn/40 bg-warn/5 p-4 text-sm text-ink-secondary">
-          No setup sheet for this model yet.{" "}
-          {canEdit ? (
-            <>
+        <section className="mb-6 rounded-md border border-warn/40 bg-warn/5 p-4">
+          <h2 className="mb-2 font-mono text-[11px] uppercase tracking-wider text-warn">Setup sheet</h2>
+          {sheet}
+          {canEdit && model.ownerId === null && (
+            <p className="mt-3 text-xs text-ink-muted">
+              Admin: to set this chassis up for everyone,{" "}
               <Link href={`/admin/models/${model.id}`} className="text-accent">
-                Upload it in Admin
-              </Link>{" "}
-              to start the master setup.
-            </>
-          ) : model.ownerId === null ? (
-            <>
-              The setup sheet for this model hasn&apos;t been added yet. Have the manufacturer&apos;s PDF?{" "}
-              <a href="#files" className="text-accent">
-                Add it under Files below
-              </a>{" "}
-              (pick &ldquo;Setup sheet (PDF)&rdquo;) and an admin will set it up.
-            </>
-          ) : (
-            "The setup sheet for this model hasn't been added yet."
+                upload its sheet in Admin
+              </Link>
+              .
+            </p>
           )}
         </section>
       ) : (
@@ -149,6 +157,7 @@ export default async function CarPage({
                 )}
               </div>
             </div>
+            <div className="mt-3">{sheet}</div>
             <div className="mt-4 border-t border-line pt-4">
               <SaveVersionForm
                 garageCarId={car.id}
@@ -251,4 +260,30 @@ export default async function CarPage({
       </section>
     </main>
   );
+}
+
+/**
+ * Sheets a racer can use for a car: every shared chassis's imported PDF sheet (this car's family first),
+ * plus their own uploads.
+ */
+async function sheetChoices(userId: string, model: { id: string; manufacturer: string; modelName: string | null }): Promise<SheetChoice[]> {
+  const list = await rows<{ id: string; sheet_name: string; manufacturer: string; name: string; model_name: string | null; own: boolean }>(sql`
+    SELECT * FROM (
+      SELECT DISTINCT ON (t.car_model_id) t.id, t.sheet_name, m.manufacturer, m.name, m.model_name, false AS own
+        FROM setup_templates t JOIN car_models m ON m.id = t.car_model_id
+       WHERE t.owner_id IS NULL AND m.owner_id IS NULL AND t.sheet_name IS NOT NULL AND NOT t.custom
+         AND EXISTS (SELECT 1 FROM sheet_widgets w WHERE w.template_id = t.id)
+       ORDER BY t.car_model_id, t.version DESC) shared
+    UNION ALL
+    SELECT t.id, t.sheet_name, m.manufacturer, m.name, m.model_name, true
+      FROM setup_templates t JOIN car_models m ON m.id = t.car_model_id
+     WHERE t.owner_id = ${userId} AND t.sheet_name IS NOT NULL`);
+  const family = (r: (typeof list)[number]) =>
+    r.manufacturer === model.manufacturer && !!model.modelName && r.model_name === model.modelName;
+  const group = (r: (typeof list)[number]) =>
+    r.own ? "My sheets" : family(r) ? `${model.manufacturer} ${model.modelName}` : r.manufacturer === model.manufacturer ? model.manufacturer : "Other chassis";
+  const rank = (r: (typeof list)[number]) => (r.own ? 0 : family(r) ? 1 : r.manufacturer === model.manufacturer ? 2 : 3);
+  return list
+    .sort((a, b) => rank(a) - rank(b) || `${a.manufacturer} ${a.name}`.localeCompare(`${b.manufacturer} ${b.name}`))
+    .map((r) => ({ id: r.id, label: r.own ? r.sheet_name : `${r.manufacturer} ${r.name} · ${r.sheet_name}`, group: group(r) }));
 }

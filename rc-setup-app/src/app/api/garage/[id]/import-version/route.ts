@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { templateForModel } from "@/lib/templates";
+import { templateForCar } from "@/lib/templates";
 import { getGarageCar } from "@/lib/garage";
 import { createVersion, writeSheetValues } from "@/lib/modelSetups";
 
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!Object.keys(values).length) return NextResponse.json({ error: "No values to import" }, { status: 400 });
     const eventDate = typeof b.eventDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.eventDate) ? b.eventDate : null;
 
-    const template = await templateForModel(car.chassisId);
+    const template = await templateForCar(car);
     const version = await createVersion(car.id, {
       name: String(b.name ?? ""),
       track: b.track ? String(b.track) : null,
