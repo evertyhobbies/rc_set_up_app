@@ -39,7 +39,8 @@ export type Run = {
   field: { driver: string; s: Stat }[]; // the rest of the class (not you)
 };
 export type Insights = {
-  range: { from: string; to: string; eventDate: string | null };
+  // base: the event's own days (first to last race), the view before any joining
+  range: { from: string; to: string; eventDate: string | null; baseFrom: string; baseTo: string };
   suggest: { from: string; to: string; label: string } | null;
   needsSync: boolean;
   runs: Run[];
@@ -87,15 +88,16 @@ function roundLabel(round: string, heat: string | null) {
   return round.replace(/\s*round\s*/i, " R");
 }
 
-export function rangeOf(s: {
-  eventDate: string | null;
-  joinFrom: string | null;
-  joinTo: string | null;
-}) {
-  const base = s.eventDate ?? today();
-  const from = s.joinFrom ?? base;
-  const to = s.joinTo ?? base;
-  return from <= to ? { from, to } : { from: to, to: from };
+/** The days shown: the joined range if set, else the event's days (its listed date through its last race). */
+export function rangeOf(
+  s: { eventDate: string | null; joinFrom: string | null; joinTo: string | null },
+  lastRaceDay?: string | null,
+) {
+  const baseFrom = s.eventDate ?? today();
+  const baseTo = lastRaceDay && lastRaceDay > baseFrom ? lastRaceDay : baseFrom;
+  const from = s.joinFrom ?? baseFrom;
+  const to = s.joinTo ?? baseTo;
+  return { ...(from <= to ? { from, to } : { from: to, to: from }), baseFrom, baseTo };
 }
 
 export async function buildInsights(opts: {
@@ -107,17 +109,22 @@ export async function buildInsights(opts: {
   txs: string[];
 }): Promise<Insights> {
   const { slug, eventId, eventDate, txs } = opts;
-  const { from, to } = rangeOf(opts);
   const warnings: string[] = [];
   const runs: Run[] = [];
-  if (!txs.length)
-    return {
-      range: { from, to, eventDate },
-      suggest: null,
-      needsSync: false,
-      runs,
-      warnings,
-    };
+  // The event page says when each race ran: races can be days after the event's listed date
+  let page: Awaited<ReturnType<typeof fetchEventPage>> | null = null;
+  if (eventId)
+    page = await fetchEventPage(slug, eventId).catch((e) => {
+      warnings.push(`Couldn't read the race from LiveRC (${e instanceof Error ? e.message : "error"}).`);
+      return null;
+    });
+  const raceDays = (page?.completed ?? [])
+    .map((c) => c.at?.slice(0, 10))
+    .filter((d): d is string => !!d)
+    .sort();
+  const { from, to, baseFrom, baseTo } = rangeOf(opts, raceDays[raceDays.length - 1] ?? null);
+  const range = { from, to, eventDate, baseFrom, baseTo };
+  if (!txs.length) return { range, suggest: null, needsSync: false, runs, warnings };
 
   // ---- Practice: your stored sessions in the range, and each day's class field
   const sessions = await db
@@ -208,103 +215,70 @@ export async function buildInsights(opts: {
     days.some((d) => d.sessions > 0 && (!d.scannedAt || d.classField == null));
 
   // ---- Race: the event's rounds for your transponders, with your class in each round
-  if (eventId && eventDate && eventDate >= from && eventDate <= to) {
+  if (page) {
     try {
-      const page = await fetchEventPage(slug, eventId);
       const sheets = await Promise.all(
-        page.heatSheets
-          .slice(0, 16)
-          .map(async (h) => ({
-            ref: h,
-            races: await fetchHeatSheet(slug, h.id).catch(() => [] as HsRace[]),
-          })),
+        page.heatSheets.slice(0, 16).map(async (h) => ({ ref: h, races: await fetchHeatSheet(slug, h.id).catch(() => [] as HsRace[]) })),
       );
+      const ranAt = (r: HsRace) =>
+        page!.completed.find((c) => c.raceNo === r.raceNo && c.at && c.name.toLowerCase().includes(r.className.toLowerCase()))?.at ?? null;
       const want = new Set(txs);
-      type Mine = {
-        tx: string;
-        driver: string;
-        round: string;
-        order: number;
-        race: HsRace;
-        classRaces: HsRace[];
-      };
+      type Mine = { tx: string; driver: string; round: string; order: number; race: HsRace; at: string | null; classRaces: HsRace[] };
       const mine: Mine[] = [];
       for (const { ref, races } of sheets)
         for (const r of races)
           for (const d of r.drivers)
-            if (
-              want.has(d.transponder) &&
-              r.status === "complete" &&
-              r.resultId
-            ) {
-              const isMain =
-                /main/i.test(ref.name) || /main/i.test(r.heat ?? "");
+            if (want.has(d.transponder) && r.status === "complete" && r.resultId) {
+              const at = ranAt(r);
+              const day = at?.slice(0, 10) ?? baseTo;
+              if (day < from || day > to) continue;
+              const isMain = /main/i.test(ref.name) || /main/i.test(r.heat ?? "");
               mine.push({
                 tx: d.transponder,
                 driver: d.driver,
                 round: ref.name,
                 order: ref.order * 100 + r.raceNo,
                 race: r,
+                at,
                 // Qualifiers compare with every heat of your class that round; a main with its own field
-                classRaces: isMain
-                  ? [r]
-                  : races.filter(
-                      (x) =>
-                        x.className === r.className &&
-                        x.status === "complete" &&
-                        x.resultId,
-                    ),
+                classRaces: isMain ? [r] : races.filter((x) => x.className === r.className && x.status === "complete" && x.resultId),
               });
             }
-      const ids = [
-        ...new Set(mine.flatMap((m) => m.classRaces.map((r) => r.resultId!))),
-      ];
+      const ids = [...new Set(mine.flatMap((m) => m.classRaces.map((r) => r.resultId!)))];
       const stats = new Map<string, RacerStat[]>();
       await pool(ids, 6, async (id) => {
         stats.set(id, await fetchRaceStats(slug, id).catch(() => []));
       });
-      for (const m of mine.sort((a, b) => a.order - b.order)) {
+      for (const m of mine.sort((a, b) => (a.at && b.at && a.at !== b.at ? (a.at < b.at ? -1 : 1) : a.order - b.order))) {
         const all = m.classRaces.flatMap((r) => stats.get(r.resultId!) ?? []);
-        const meRow = (stats.get(m.race.resultId!) ?? []).find(
-          (x) => x.driver.toUpperCase() === m.driver.toUpperCase(),
-        );
+        const meRow = (stats.get(m.race.resultId!) ?? []).find((x) => x.driver.toUpperCase() === m.driver.toUpperCase());
         runs.push({
           key: `r:${m.race.resultId}:${m.tx}`,
           tx: m.tx,
-          date: eventDate,
-          at: null,
+          date: m.at?.slice(0, 10) ?? baseTo,
+          at: m.at ? `${m.at}:00` : null,
           kind: "race",
           label: roundLabel(m.round, m.race.heat),
           className: m.race.className,
           me: meRow ? fromRacer(meRow) : NAN,
-          field: all
-            .filter((x) => x.driver.toUpperCase() !== m.driver.toUpperCase())
-            .map((x) => ({ driver: x.driver, s: fromRacer(x) })),
+          field: all.filter((x) => x.driver.toUpperCase() !== m.driver.toUpperCase()).map((x) => ({ driver: x.driver, s: fromRacer(x) })),
         });
       }
     } catch (e) {
-      warnings.push(
-        `Couldn't read the race from LiveRC (${e instanceof Error ? e.message : "error"}).`,
-      );
+      warnings.push(`Couldn't read the race from LiveRC (${e instanceof Error ? e.message : "error"}).`);
     }
   }
 
-  // Practice first, by day and time; race rounds on their day after that day's practice
-  runs.sort((a, b) =>
-    a.date !== b.date
-      ? a.date < b.date
-        ? -1
-        : 1
-      : a.kind !== b.kind
-        ? a.kind === "practice"
-          ? -1
-          : 1
-        : 0,
-  );
+  // In time order; on a day, practice before race rounds when times are missing
+  runs.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    if (a.at && b.at && a.at !== b.at) return a.at < b.at ? -1 : 1;
+    return a.kind !== b.kind ? (a.kind === "practice" ? -1 : 1) : 0;
+  });
 
   // Suggest joining the practice days right before the event (up to a week) that you ran in
   let suggest: Insights["suggest"] = null;
-  if (eventDate && from === eventDate) {
+  if (eventDate && from === baseFrom) {
     const before = await db
       .selectDistinct({ date: practiceSessions.date })
       .from(practiceSessions)
@@ -315,8 +289,8 @@ export async function buildInsights(opts: {
           inArray(practiceSessions.transponder, txs),
           between(
             practiceSessions.date,
-            addDays(eventDate, -7),
-            addDays(eventDate, -1),
+            addDays(baseFrom, -7),
+            addDays(baseFrom, -1),
           ),
         ),
       )
@@ -331,5 +305,5 @@ export async function buildInsights(opts: {
       };
     }
   }
-  return { range: { from, to, eventDate }, suggest, needsSync, runs, warnings };
+  return { range, suggest, needsSync, runs, warnings };
 }
