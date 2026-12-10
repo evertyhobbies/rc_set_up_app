@@ -115,3 +115,15 @@ export async function canSeeTemplate(templateId: string) {
   const [t] = await db.select({ carModelId: setupTemplates.carModelId }).from(setupTemplates).where(eq(setupTemplates.id, templateId));
   return t ? canSeeModel(t.carModelId) : false;
 }
+
+/**
+ * What the current racer may do with a model's files: "edit" (admins for shared models, owners for their own),
+ * "submit" (any racer, on a shared model: goes to an admin for review), or null.
+ */
+export async function fileAccess(carModelId: string): Promise<"edit" | "submit" | null> {
+  const me = await currentUser();
+  const [m] = await db.select({ ownerId: carModels.ownerId }).from(carModels).where(eq(carModels.id, carModelId));
+  if (!m) return null;
+  if (m.ownerId === me.id || (m.ownerId === null && me.role === "admin")) return "edit";
+  return m.ownerId === null ? "submit" : null;
+}

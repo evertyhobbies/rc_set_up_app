@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { carModels, modelFiles } from "@/db/schema";
 import { getGarageCar } from "@/lib/garage";
@@ -10,7 +10,7 @@ import { ensureMaster, eventDefaults, listVersions } from "@/lib/modelSetups";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { SaveVersionForm } from "@/components/SaveVersionForm";
 import { ImportFilledSheet } from "@/components/ImportFilledSheet";
-import { canEditModel, canSeeModel } from "@/lib/currentUser";
+import { canEditModel, canSeeModel, currentUser } from "@/lib/currentUser";
 import { FileManager } from "@/components/FileManager";
 import { DrawingEditor } from "@/components/DrawingEditor";
 import { getDrawing } from "@/lib/drawing";
@@ -34,6 +34,7 @@ export default async function CarPage({
   if (!model || !(await canSeeModel(model.id))) notFound();
 
   const canEdit = await canEditModel(model.id);
+  const me = await currentUser();
   const template = await templateForModel(model.id);
   const master = await ensureMaster(car.id);
   const [versions, files, defaults, drawing] = await Promise.all([
@@ -41,7 +42,13 @@ export default async function CarPage({
     db
       .select()
       .from(modelFiles)
-      .where(eq(modelFiles.carModelId, model.id))
+      .where(
+        and(
+          eq(modelFiles.carModelId, model.id),
+          // Approved files, plus pending ones you added (admins see all)
+          or(eq(modelFiles.status, "approved"), eq(modelFiles.submittedBy, me.id), sql`${me.role === "admin"}`),
+        ),
+      )
       .orderBy(desc(modelFiles.createdAt)),
     eventDefaults(template.id, master.id),
     getDrawing(model.id),
@@ -79,6 +86,14 @@ export default async function CarPage({
                 Upload it in Admin
               </Link>{" "}
               to start the master setup.
+            </>
+          ) : model.ownerId === null ? (
+            <>
+              The setup sheet for this model hasn&apos;t been added yet. Have the manufacturer&apos;s PDF?{" "}
+              <a href="#files" className="text-accent">
+                Add it under Files below
+              </a>{" "}
+              (pick &ldquo;Setup sheet (PDF)&rdquo;) and an admin will set it up.
             </>
           ) : (
             "The setup sheet for this model hasn't been added yet."
@@ -200,7 +215,7 @@ export default async function CarPage({
         </>
       )}
 
-      <section>
+      <section id="files" className="scroll-mt-20">
         <div className="mb-2 flex items-baseline justify-between gap-3">
           <h2 className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
             Files
@@ -218,7 +233,8 @@ export default async function CarPage({
         </div>
         <FileManager
           carModelId={model.id}
-          readOnly
+          readOnly={!canEdit && model.ownerId !== null}
+          mode={canEdit ? "manage" : "submit"}
           files={files.map((f) => ({
             id: f.id,
             kind: f.kind,
@@ -227,6 +243,8 @@ export default async function CarPage({
             size: f.size,
             url: f.url,
             hasFile: !!f.pathname,
+            pending: f.status === "pending",
+            mine: f.submittedBy === me.id,
             createdAt: f.createdAt.toISOString(),
           }))}
         />

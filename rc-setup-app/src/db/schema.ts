@@ -288,6 +288,8 @@ export const modelFiles = pgTable("model_files", {
   filename: text("filename"), // null for a link-only entry
   pathname: text("pathname"), // Blob pathname; null for a link-only entry
   url: text("url"), // a link to the file or the maker's page (with or without an upload)
+  status: text("status").notNull().default("approved"), // "pending" = a racer's submission waiting for an admin
+  submittedBy: uuid("submitted_by"), // the racer who added it (null = added by an admin/owner)
   contentType: text("content_type"),
   size: integer("size"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

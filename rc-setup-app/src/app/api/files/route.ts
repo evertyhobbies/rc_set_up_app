@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/db";
 import { modelFiles } from "@/db/schema";
-import { canEditModel } from "@/lib/currentUser";
+import { currentUser, fileAccess } from "@/lib/currentUser";
 import { isUuid } from "@/lib/rows";
 import { cleanLink } from "@/lib/fileLinks";
 
@@ -12,7 +12,11 @@ const KINDS = ["manual", "parts_list", "exploded_view", "setup_sheet", "other"];
 export async function POST(req: NextRequest) {
   const b = await req.json();
   if (!isUuid(b.carModelId)) return NextResponse.json({ error: "Bad model" }, { status: 400 });
-  if (!(await canEditModel(b.carModelId))) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
+  const access = await fileAccess(b.carModelId);
+  if (!access) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
+  // A racer's addition to a shared chassis waits for an admin
+  const pending = access === "submit";
+  const me = await currentUser();
   const hasFile = b.pathname != null && b.pathname !== "";
   if (hasFile && (typeof b.pathname !== "string" || !b.pathname.startsWith(`models/${b.carModelId}/`)))
     return NextResponse.json({ error: "Bad file path" }, { status: 400 });
@@ -29,6 +33,8 @@ export async function POST(req: NextRequest) {
       pathname: hasFile ? b.pathname : null,
       contentType: hasFile ? (b.contentType ?? null) : null,
       size: hasFile && Number.isFinite(b.size) ? b.size : null,
+      status: pending ? "pending" : "approved",
+      submittedBy: pending ? me.id : null,
       url,
     })
     .returning();

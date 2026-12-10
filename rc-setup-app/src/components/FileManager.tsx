@@ -15,13 +15,29 @@ type FileRow = {
   size: number | null;
   url?: string | null;
   hasFile?: boolean;
+  pending?: boolean; // a racer's submission waiting for an admin
+  mine?: boolean; // the current racer submitted it
   createdAt: string;
 };
 
 const mb = (n: number | null) => (n ? `${(n / 1024 / 1024).toFixed(1)} MB` : "");
 
 /** Upload and list a model/year's reference files (private Vercel Blob), each with an optional link — or a link alone. */
-export function FileManager({ carModelId, files, readOnly = false }: { carModelId: string; files: FileRow[]; readOnly?: boolean }) {
+/**
+ * mode "manage": the model's editors (admins on shared chassis) — change anything, approve submissions.
+ * mode "submit": any racer on a shared chassis — adds go to an admin for review; they can change only their own pending ones.
+ */
+export function FileManager({
+  carModelId,
+  files,
+  readOnly = false,
+  mode = "manage",
+}: {
+  carModelId: string;
+  files: FileRow[];
+  readOnly?: boolean;
+  mode?: "manage" | "submit";
+}) {
   const router = useRouter();
   const [kind, setKind] = useState("manual");
   const [title, setTitle] = useState("");
@@ -99,6 +115,17 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
     router.refresh();
   }
 
+  async function approve(id: string) {
+    setError(null);
+    const res = await fetch(`/api/files/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approve: true }),
+    });
+    if (!res.ok) return setError((await res.json().catch(() => ({}))).error ?? "Couldn't approve it");
+    router.refresh();
+  }
+
   async function remove(id: string) {
     setRemoving(id);
     await fetch(`/api/files/${id}`, { method: "DELETE" });
@@ -110,7 +137,9 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
     <div className="space-y-3">
       {files.length > 0 ? (
         <ul className="divide-y divide-line/60 rounded-md border border-line">
-          {files.map((f) => (
+          {files.map((f) => {
+            const canChange = !readOnly && (mode === "manage" || (f.pending && f.mine));
+            return (
             <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
               <span className="w-24 shrink-0 font-mono text-[10px] uppercase text-ink-muted">{FILE_KINDS[f.kind] ?? f.kind}</span>
               <a
@@ -122,6 +151,11 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
                 {f.title}
                 {f.hasFile === false && " ↗"}
               </a>
+              {f.pending && (
+                <span className="rounded bg-warn/15 px-1.5 py-0.5 text-[10px] text-warn" title="An admin reviews it before everyone sees it">
+                  {f.mine ? "Waiting for review" : "Pending review"}
+                </span>
+              )}
               <span className="font-mono text-[11px] text-ink-muted">{mb(f.size)}</span>
               {f.hasFile !== false && f.url && (
                 <a href={f.url} target="_blank" rel="noreferrer" className="text-xs text-accent" title={f.url}>
@@ -129,7 +163,12 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
                 </a>
               )}
               {f.hasFile !== false && <a href={`/api/files/${f.id}?download=1`} className="text-xs text-accent">Download</a>}
-              {!readOnly && editingLink !== f.id && (
+              {f.pending && mode === "manage" && !readOnly && (
+                <button onClick={() => approve(f.id)} className="text-xs font-medium text-accent hover:underline">
+                  Approve
+                </button>
+              )}
+              {canChange && editingLink !== f.id && (
                 <button
                   onClick={() => {
                     setEditingLink(f.id);
@@ -140,7 +179,7 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
                   {f.url ? "Edit link" : "Add link"}
                 </button>
               )}
-              {!readOnly && editingLink === f.id && (
+              {canChange && editingLink === f.id && (
                 <span className="flex w-full items-center gap-2 sm:pl-[108px]">
                   <input
                     className={`${input} flex-1 py-1 text-xs`}
@@ -155,19 +194,28 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
                   <button onClick={() => setEditingLink(null)} className="text-xs text-ink-muted">Cancel</button>
                 </span>
               )}
-              {!readOnly &&
+              {canChange &&
                 (removing === f.id ? (
                   <span className="text-xs text-ink-muted">Removing…</span>
                 ) : (
-                  <button onClick={() => remove(f.id)} className="text-xs text-ink-muted hover:text-red-300">Remove</button>
+                  <button onClick={() => remove(f.id)} className="text-xs text-ink-muted hover:text-red-300">
+                    {f.pending && mode === "manage" && !f.mine ? "Reject" : "Remove"}
+                  </button>
                 ))}
             </li>
-          ))}
+            );
+          })}
         </ul>
       ) : (
-        <p className="text-sm text-ink-muted">No files yet.</p>
+        <p className="text-sm text-ink-muted">Nothing here yet.</p>
       )}
 
+      {!readOnly && mode === "submit" && (
+        <p className="text-xs text-ink-muted">
+          Add the manual, parts list, setup sheet or a link. An admin reviews it before everyone sees it; until then only you
+          see it.
+        </p>
+      )}
       {!readOnly && (
         <div className="grid gap-2 rounded-md border border-dashed border-line p-3 sm:grid-cols-[150px_1fr_1fr_auto]">
           <select className={input} value={kind} onChange={(e) => setKind(e.target.value)} aria-label="File type">
@@ -181,7 +229,15 @@ export function FileManager({ carModelId, files, readOnly = false }: { carModelI
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
           <button onClick={send} disabled={(!file && !link.trim()) || progress !== null} className={btnPrimary}>
-            {progress !== null ? (file ? `${progress}%` : "Saving…") : file || !link.trim() ? "Upload" : "Save link"}
+            {progress !== null
+              ? file
+                ? `${progress}%`
+                : "Saving…"
+              : mode === "submit"
+                ? "Submit for review"
+                : file || !link.trim()
+                  ? "Upload"
+                  : "Save link"}
           </button>
           <input
             className={`${input} sm:col-span-4`}
