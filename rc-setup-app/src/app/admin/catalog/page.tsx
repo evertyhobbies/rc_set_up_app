@@ -8,11 +8,12 @@ import { currentUser } from "@/lib/currentUser";
 
 export const dynamic = "force-dynamic";
 
+// Models first (and opened by default), then the lists they're built from
 const TABS = [
-  { key: "scales", label: "Scales" },
-  { key: "types", label: "Car types" },
-  { key: "manufacturers", label: "Manufacturers" },
   { key: "models", label: "Models" },
+  { key: "manufacturers", label: "Manufacturers" },
+  { key: "types", label: "Car types" },
+  { key: "scales", label: "Scales" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -25,7 +26,7 @@ export default async function CatalogPage({
   const { tab: t, cat } = await searchParams;
   // Parts used to be a tab here; it's its own page now
   if (t === "parts") redirect(`/admin/parts-catalog${cat ? `?cat=${encodeURIComponent(cat)}` : ""}`);
-  const tab: Tab = TABS.some((x) => x.key === t) ? (t as Tab) : "scales";
+  const tab: Tab = TABS.some((x) => x.key === t) ? (t as Tab) : "models";
   const me = await currentUser();
   const isAdmin = me.role === "admin";
   const [scales, types, manufacturers] = await Promise.all([
