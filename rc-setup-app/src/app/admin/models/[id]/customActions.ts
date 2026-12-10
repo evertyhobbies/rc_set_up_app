@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { carModels, setupTemplates, setupValues, templateFields, templateSections } from "@/db/schema";
-import { canEditModel } from "@/lib/currentUser";
+import { canEditModel, canEditTemplate, canSeeModel, currentUser } from "@/lib/currentUser";
+import { personalTemplate } from "@/lib/layouts";
 import { AREA_INFO, AREAS, type Area, type FieldType } from "@/lib/customAreas";
 import { isUuid } from "@/lib/rows";
 
@@ -19,7 +20,32 @@ const clean = (s: unknown, n = 40) => String(s ?? "").replace(/\s+/g, " ").trim(
  * version replaces it (the PDF sheet and values entered on it stay in the database, just unused).
  */
 export async function createCustomSheet(carModelId: string) {
-  if (!isUuid(carModelId) || !(await canEditModel(carModelId))) throw new Error("Not allowed");
+  if (!isUuid(carModelId)) throw new Error("Not allowed");
+  if (!(await canEditModel(carModelId))) {
+    // A racer: a custom sheet as their own version of this chassis's layout
+    if (!(await canSeeModel(carModelId))) throw new Error("Not allowed");
+    const me = await currentUser();
+    const mine = await personalTemplate(me.id, carModelId);
+    if (!mine) throw new Error("Customize this chassis's layout first");
+    const values = { custom: true, sheetName: "Custom setup sheet", sheetFilename: null };
+    if (!mine.sheetName) await db.update(setupTemplates).set(values).where(eq(setupTemplates.id, mine.id));
+    else if (!mine.custom) {
+      // Replacing a PDF sheet: a fresh custom version; the PDF one is kept, retired
+      await db.insert(setupTemplates).values({
+        carModelId,
+        version: 1,
+        name: mine.name,
+        ownerId: me.id,
+        personal: true,
+        basedOn: mine.basedOn,
+        basedOnHash: mine.basedOnHash,
+        ...values,
+      });
+      await db.update(setupTemplates).set({ retiredAt: new Date() }).where(eq(setupTemplates.id, mine.id));
+    }
+    revalidatePath("/garage", "layout");
+    redirect(`/admin/models/${carModelId}/builder`);
+  }
   const [model] = await db.select().from(carModels).where(eq(carModels.id, carModelId));
   const [latest] = await db
     .select()
@@ -47,11 +73,11 @@ export async function createCustomSheet(carModelId: string) {
 async function sectionFor(sectionId: string) {
   if (!isUuid(sectionId)) return null;
   const [s] = await db
-    .select({ id: templateSections.id, key: templateSections.key, modelId: setupTemplates.carModelId, custom: setupTemplates.custom })
+    .select({ id: templateSections.id, key: templateSections.key, templateId: setupTemplates.id, modelId: setupTemplates.carModelId, custom: setupTemplates.custom })
     .from(templateSections)
     .innerJoin(setupTemplates, eq(setupTemplates.id, templateSections.templateId))
     .where(eq(templateSections.id, sectionId));
-  if (!s || !s.custom || !(AREAS as readonly string[]).includes(s.key) || !(await canEditModel(s.modelId))) return null;
+  if (!s || !s.custom || !(AREAS as readonly string[]).includes(s.key) || !(await canEditTemplate(s.templateId))) return null;
   return s;
 }
 

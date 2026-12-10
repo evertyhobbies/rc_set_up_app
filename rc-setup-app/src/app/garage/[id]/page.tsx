@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { carModels, modelFiles } from "@/db/schema";
 import { getGarageCar } from "@/lib/garage";
 import { isUuid } from "@/lib/rows";
-import { templateForCar, templateForModel } from "@/lib/templates";
+import { layoutForChassis, templateForCar } from "@/lib/templates";
 import { CarSheet, type SheetChoice } from "@/components/CarSheet";
 import { rows } from "@/lib/rows";
 import { ensureMaster, eventDefaults, listVersions } from "@/lib/modelSetups";
@@ -56,7 +56,7 @@ export default async function CarPage({
     getDrawing(model.id),
   ]);
   const base = `/garage/${car.id}/setups`;
-  const chassisSheet = car.templateId ? await templateForModel(model.id) : template;
+  const chassisSheet = car.templateId ? await layoutForChassis(model.id, me.id) : template;
   const choices = await sheetChoices(me.id, model);
   const sheet = (
     <CarSheet
@@ -64,7 +64,8 @@ export default async function CarPage({
       masterId={master.id}
       choices={choices}
       current={template.sheetName}
-      usingOwn={template.ownerId === me.id}
+      usingOwn={template.ownerId === me.id && !template.personal}
+      myVersion={template.personal}
       picked={!!car.templateId}
       chassisHasSheet={!!chassisSheet.sheetName}
       defaultName={`${model.manufacturer} ${model.name} setup sheet`}
@@ -85,11 +86,9 @@ export default async function CarPage({
         title={car.name}
         sub={car.body ?? undefined}
         right={
-          canEdit ? (
-            <Link href={`/admin/models/${model.id}`} className={btnGhost}>
-              Admin
-            </Link>
-          ) : undefined
+          <Link href={`/admin/models/${model.id}`} className={btnGhost}>
+            {canEdit ? "Admin" : "Customize layout"}
+          </Link>
         }
       />
 
@@ -124,7 +123,7 @@ export default async function CarPage({
               <div className="flex gap-2">
                 {template.custom ? (
                   <>
-                    {canEdit && (
+                    {(template.personal || (canEdit && !template.ownerId)) && (
                       <Link
                         href={`/admin/models/${model.id}/builder`}
                         className={btnGhost}
@@ -277,7 +276,7 @@ async function sheetChoices(userId: string, model: { id: string; manufacturer: s
     UNION ALL
     SELECT t.id, t.sheet_name, m.manufacturer, m.name, m.model_name, true
       FROM setup_templates t JOIN car_models m ON m.id = t.car_model_id
-     WHERE t.owner_id = ${userId} AND t.sheet_name IS NOT NULL`);
+     WHERE t.owner_id = ${userId} AND t.sheet_name IS NOT NULL AND NOT t.personal AND t.retired_at IS NULL`);
   const family = (r: (typeof list)[number]) =>
     r.manufacturer === model.manufacturer && !!model.modelName && r.model_name === model.modelName;
   const group = (r: (typeof list)[number]) =>

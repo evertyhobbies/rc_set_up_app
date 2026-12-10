@@ -28,7 +28,7 @@ export default async function AdminPage() {
            EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND t.sheet_name IS NOT NULL AND t.owner_id IS NULL) AS has_sheet,
            (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id) AS files,
            (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id AND s.user_id = ${me.id} AND s.version_no IS NOT NULL) AS versions,
-           (SELECT count(*)::int FROM summary_slots ss JOIN setup_templates t ON t.id = ss.template_id WHERE t.car_model_id = m.id) AS slots
+           (SELECT count(*)::int FROM summary_slots ss JOIN setup_templates t ON t.id = ss.template_id WHERE t.car_model_id = m.id AND t.owner_id IS NULL) AS slots
       FROM car_models m
      WHERE ${me.role === "admin" ? sql`(m.owner_id IS NULL OR m.owner_id = ${me.id})` : sql`m.owner_id = ${me.id}`}
      ORDER BY m.manufacturer, m.model_name, m.year DESC NULLS LAST`);
@@ -36,6 +36,17 @@ export default async function AdminPage() {
   const [{ n: partsCount }] = await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM catalog_parts WHERE owner_id IS NULL OR owner_id = ${me.id}`);
   const [tx] = await rows<{ n: number; aliases: string | null }>(sql`
     SELECT count(*)::int AS n, string_agg(coalesce(class_label, number), ' · ' ORDER BY sort_order) AS aliases FROM transponders WHERE user_id = ${me.id}`);
+  // A racer's chassis (from their garage) and whether they use the default layout or their own version
+  const chassis =
+    me.role === "admin"
+      ? []
+      : await rows<{ id: string; manufacturer: string; name: string; car_class: string; scale: string | null; cars: number; mine: boolean; has_sheet: boolean }>(sql`
+          SELECT m.id, m.manufacturer, m.name, m.car_class, m.scale, count(g.id)::int AS cars,
+                 EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND t.owner_id = ${me.id} AND t.personal AND t.retired_at IS NULL) AS mine,
+                 EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND t.owner_id IS NULL AND (t.sheet_name IS NOT NULL OR t.custom)) AS has_sheet
+            FROM garage_cars g JOIN car_models m ON m.id = g.chassis_model_id
+           WHERE g.user_id = ${me.id} AND m.owner_id IS NULL
+           GROUP BY m.id ORDER BY m.manufacturer, m.name`);
   // Racers' files waiting for an admin
   const [{ n: waiting }] =
     me.role === "admin" ? await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM model_files WHERE status = 'pending'`) : [{ n: 0 }];
@@ -96,6 +107,36 @@ export default async function AdminPage() {
           </Link>
         )}
       </div>
+
+      {chassis.length > 0 && (
+        <>
+          <h2 className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-muted">My chassis</h2>
+          <p className="mb-3 text-sm text-ink-secondary">
+            The sheet and Summary layout your cars use. Start from the default, then customize it and save it as your own.
+          </p>
+          <div className="mb-8 flex flex-col gap-2">
+            {chassis.map((c) => (
+              <Link
+                key={c.id}
+                href={`/admin/models/${c.id}`}
+                className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40"
+              >
+                <div>
+                  <div className="text-sm font-medium text-ink-primary">{c.manufacturer} {c.name}</div>
+                  <div className="text-xs text-ink-secondary">
+                    {c.car_class}{c.scale ? ` · ${c.scale}` : ""} · {c.cars} car{c.cars === 1 ? "" : "s"}
+                  </div>
+                </div>
+                <span
+                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${c.mine ? "border-accent/40 text-accent" : c.has_sheet ? "border-line text-ink-muted" : "border-warn/40 text-warn"}`}
+                >
+                  {c.mine ? "my version" : c.has_sheet ? "default" : "no sheet"}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
 
       <h2 className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-muted">
         {me.role === "admin" ? "Model database (system)" : "My models"}

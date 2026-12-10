@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
@@ -9,7 +9,8 @@ import { canSeeModel, currentUser, currentUserId } from "@/lib/currentUser";
 import { isUuid } from "@/lib/rows";
 import { getGarageCar } from "@/lib/garage";
 import { copyValues, ensureMaster, saveVersion } from "@/lib/modelSetups";
-import { templateForCar, templateForModel } from "@/lib/templates";
+import { layoutForChassis, templateForCar } from "@/lib/templates";
+import { carryValues } from "@/lib/layouts";
 
 export async function saveVersionAction(
   garageCarId: string,
@@ -56,23 +57,6 @@ export async function deleteVersion(garageCarId: string, versionId: string) {
   redirect(`/garage/${garageCarId}`);
 }
 
-/** Values the car's setups already hold, copied onto a new sheet's boxes of the same name (the old ones stay). */
-async function carryValues(garageCarId: string, userId: string, fromTemplateId: string, toTemplateId: string) {
-  if (fromTemplateId === toTemplateId) return;
-  await db.execute(sql`
-    INSERT INTO setup_values (setup_id, field_id, corner, value)
-    SELECT DISTINCT ON (v.setup_id, nf.id, v.corner) v.setup_id, nf.id, v.corner, v.value
-      FROM setup_values v
-      JOIN setups s ON s.id = v.setup_id AND s.garage_car_id = ${garageCarId} AND s.user_id = ${userId}
-      JOIN template_fields f ON f.id = v.field_id
-      JOIN template_sections fs ON fs.id = f.section_id AND fs.template_id = ${fromTemplateId}
-      JOIN template_sections ns ON ns.template_id = ${toTemplateId}
-      JOIN template_fields nf ON nf.section_id = ns.id AND nf.key = f.key
-     WHERE v.value IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM setup_values x
-                        WHERE x.setup_id = v.setup_id AND x.field_id = nf.id AND x.corner IS NOT DISTINCT FROM v.corner)`);
-}
-
 /**
  * Pick the setup sheet a car uses: a sheet from App Setup (any shared chassis's imported PDF), one of your own
  * uploads, or null for the chassis's own. Values already entered carry over to boxes with the same name.
@@ -89,12 +73,12 @@ export async function setCarSheet(garageCarId: string, templateId: string | null
     if (!shared && !own) return { error: "You can't use that sheet" };
     if (shared && !(await canSeeModel(t.carModelId))) return { error: "You can't use that sheet" };
   }
-  const before = await templateForCar(car);
-  // The chassis's own sheet is the default: store null for it
-  const chassis = await templateForModel(car.chassisId);
+  const before = await templateForCar(car, me.id);
+  // The chassis's layout (your own version, or the default) is what null means: store null for it
+  const chassis = await layoutForChassis(car.chassisId, me.id);
   const next = templateId === chassis.id ? null : templateId;
   await db.update(garageCars).set({ templateId: next }).where(and(eq(garageCars.id, car.id), eq(garageCars.userId, me.id)));
-  await carryValues(car.id, me.id, before.id, next ?? chassis.id);
+  await carryValues(me.id, [car.id], before.id, next ?? chassis.id);
   revalidatePath(`/garage/${car.id}`);
   return { ok: true };
 }

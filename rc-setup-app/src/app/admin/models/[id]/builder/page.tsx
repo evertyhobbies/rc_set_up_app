@@ -4,7 +4,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { carModels } from "@/db/schema";
 import { isUuid } from "@/lib/rows";
-import { canEditModel } from "@/lib/currentUser";
+import { canEditModel, currentUser } from "@/lib/currentUser";
+import { personalTemplate } from "@/lib/layouts";
 import { templateForModel } from "@/lib/templates";
 import { loadCustomAreas } from "@/lib/customSheet";
 import { getDrawing } from "@/lib/drawing";
@@ -21,8 +22,11 @@ export default async function SheetBuilderPage({ params }: { params: Promise<{ i
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const [model] = await db.select().from(carModels).where(eq(carModels.id, id));
-  if (!model || !(await canEditModel(model.id))) notFound();
-  const template = await templateForModel(model.id);
+  if (!model) notFound();
+  // Admins build the default; a racer builds their own version (App Setup → Customize for me)
+  const editsDefault = await canEditModel(model.id);
+  const template = editsDefault ? await templateForModel(model.id) : await personalTemplate((await currentUser()).id, model.id);
+  if (!template) redirect(`/admin/models/${id}`);
   if (!template.custom) redirect(`/admin/models/${id}`);
   const carId = await firstCarOn(model.id);
   const [areas, drawing, master] = await Promise.all([loadCustomAreas(template.id), getDrawing(model.id), carId ? ensureMaster(carId) : null]);
@@ -33,7 +37,7 @@ export default async function SheetBuilderPage({ params }: { params: Promise<{ i
       <PageHeader
         back={`/admin/models/${id}`}
         eyebrow={`${model.manufacturer} ${model.name}`}
-        title="Custom setup sheet"
+        title={editsDefault ? "Custom setup sheet" : "My custom setup sheet"}
         sub="Laid out the way the Summary shows it. Changes save as you go."
         right={
           <Link href={master ? `/garage/${carId}/setups/${master.id}?view=summary` : `/admin/models/${id}`} className={btnPrimary}>
@@ -42,16 +46,18 @@ export default async function SheetBuilderPage({ params }: { params: Promise<{ i
         }
       />
 
-      <section className="mb-5 rounded-md border border-line bg-surface-1 p-4">
-        <h2 className="mb-3 text-sm font-medium text-ink-primary">
-          <span className="mr-1.5 font-mono text-accent">1</span>Drawing
-        </h2>
-        <DrawingEditor carModelId={model.id} drawing={drawing} />
-      </section>
+      {editsDefault && (
+        <section className="mb-5 rounded-md border border-line bg-surface-1 p-4">
+          <h2 className="mb-3 text-sm font-medium text-ink-primary">
+            <span className="mr-1.5 font-mono text-accent">1</span>Drawing
+          </h2>
+          <DrawingEditor carModelId={model.id} drawing={drawing} />
+        </section>
+      )}
 
       <section className="rounded-md border border-line bg-surface-1 p-4">
         <h2 className="text-sm font-medium text-ink-primary">
-          <span className="mr-1.5 font-mono text-accent">2</span>Settings{" "}
+          {editsDefault && <span className="mr-1.5 font-mono text-accent">2</span>}Settings{" "}
           <span className="font-normal text-ink-muted">· {count}</span>
         </h2>
         <p className="mb-4 mt-1 text-sm text-ink-secondary">
