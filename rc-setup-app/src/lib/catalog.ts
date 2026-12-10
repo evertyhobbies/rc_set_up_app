@@ -109,7 +109,7 @@ export async function listModels(me?: CurrentUser): Promise<CatalogModel[]> {
     files: number;
   }>(sql`
     SELECT m.id, m.manufacturer, m.name, m.car_class, m.scale, m.downloads_url, m.owner_id,
-           EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND (t.sheet_name IS NOT NULL OR t.custom)) AS has_sheet,
+           EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND (t.sheet_name IS NOT NULL OR t.custom) AND t.owner_id IS NULL) AS has_sheet,
            (SELECT count(*)::int FROM garage_cars g WHERE g.chassis_model_id = m.id) AS cars,
            (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id)
              + (SELECT count(*)::int FROM cars c JOIN setup_templates t ON t.id = c.template_id WHERE t.car_model_id = m.id) AS setups,

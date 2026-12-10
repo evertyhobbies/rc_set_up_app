@@ -133,8 +133,14 @@ export async function canEditModel(carModelId: string) {
 }
 
 export async function canEditTemplate(templateId: string) {
-  const [t] = await db.select({ carModelId: setupTemplates.carModelId }).from(setupTemplates).where(eq(setupTemplates.id, templateId));
-  return t ? canEditModel(t.carModelId) : false;
+  const [t] = await db
+    .select({ carModelId: setupTemplates.carModelId, ownerId: setupTemplates.ownerId })
+    .from(setupTemplates)
+    .where(eq(setupTemplates.id, templateId));
+  if (!t) return false;
+  // A racer's own sheet: only they change it
+  if (t.ownerId) return t.ownerId === (await currentUser()).id;
+  return canEditModel(t.carModelId);
 }
 
 /** Whether the current racer can see a model (system, or their own). */
@@ -145,8 +151,13 @@ export async function canSeeModel(carModelId: string) {
 }
 
 export async function canSeeTemplate(templateId: string) {
-  const [t] = await db.select({ carModelId: setupTemplates.carModelId }).from(setupTemplates).where(eq(setupTemplates.id, templateId));
-  return t ? canSeeModel(t.carModelId) : false;
+  const [t] = await db
+    .select({ carModelId: setupTemplates.carModelId, ownerId: setupTemplates.ownerId })
+    .from(setupTemplates)
+    .where(eq(setupTemplates.id, templateId));
+  if (!t) return false;
+  if (t.ownerId) return t.ownerId === (await currentUser()).id;
+  return canSeeModel(t.carModelId);
 }
 
 /**

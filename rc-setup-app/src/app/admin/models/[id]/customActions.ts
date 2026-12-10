@@ -1,6 +1,6 @@
 "use server";
 
-import { and, desc, eq, max } from "drizzle-orm";
+import { and, desc, eq, isNull, max } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
@@ -24,7 +24,7 @@ export async function createCustomSheet(carModelId: string) {
   const [latest] = await db
     .select()
     .from(setupTemplates)
-    .where(eq(setupTemplates.carModelId, carModelId))
+    .where(and(eq(setupTemplates.carModelId, carModelId), isNull(setupTemplates.ownerId)))
     .orderBy(desc(setupTemplates.version))
     .limit(1);
   const values = { custom: true, sheetName: "Custom setup sheet", sheetFilename: null };

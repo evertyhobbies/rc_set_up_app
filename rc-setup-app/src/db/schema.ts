@@ -100,6 +100,8 @@ export const setupTemplates = pgTable("setup_templates", {
   gearing: jsonb("gearing"),
   // Electronics / Tires / Body blocks on the Summary (lib/summaryBlocks): { block: { fieldKey: fieldId } }
   blocks: jsonb("blocks"),
+  // Set on a racer's own sheet (uploaded from a garage car): only they see and use it
+  ownerId: uuid("owner_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -586,6 +588,8 @@ export const garageCars = pgTable("garage_cars", {
   notes: text("notes"),
   motorPartId: uuid("motor_part_id").references((): AnyPgColumn => parts.id, { onDelete: "set null" }),
   escPartId: uuid("esc_part_id").references((): AnyPgColumn => parts.id, { onDelete: "set null" }),
+  // The sheet this car uses when it isn't its chassis's own (a sheet from App Setup, or the racer's own)
+  templateId: uuid("template_id").references((): AnyPgColumn => setupTemplates.id, { onDelete: "set null" }),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

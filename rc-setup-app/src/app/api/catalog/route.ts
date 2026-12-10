@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json(
           await rows(sql`
             SELECT cm.id, cm.year::text AS name,
-                   EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = cm.id AND t.sheet_name IS NOT NULL) AS has_sheet
+                   EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = cm.id AND t.sheet_name IS NOT NULL AND t.owner_id IS NULL) AS has_sheet
               FROM car_models cm
              WHERE cm.car_class = ${type} AND cm.manufacturer = ${manufacturer}
                AND cm.scale = ${scale} AND cm.model_name = ${model} AND ${vis("cm")}

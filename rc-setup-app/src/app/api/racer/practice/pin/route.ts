@@ -7,7 +7,7 @@ import { createVersion, ensureMaster, saveVersion } from "@/lib/modelSetups";
 import { setupValues } from "@/db/schema";
 import { loadCustomAreas } from "@/lib/customSheet";
 import { wheelsOf } from "@/lib/customAreas";
-import { templateForModel } from "@/lib/templates";
+import { templateForCar } from "@/lib/templates";
 import { parseGearing } from "@/lib/gearing";
 import { extraFieldIds, parseBlocks } from "@/lib/summaryBlocks";
 import { readRun, ensureSessionRow, setupRefs } from "@/lib/practicePins";
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
   const meta = { name: typeof b.newVersion === "string" ? b.newVersion.trim().slice(0, 80) || `Practice ${date}` : "", eventDate: date, track: settings.trackName ?? null };
   if (typeof b.newVersion === "string" && b.values && typeof b.values === "object") {
     // A new version from the sheet edited on the dashboard
-    const rows = await sheetRows(car.chassisId, b.values as Record<string, unknown>);
+    const rows = await sheetRows(car, b.values as Record<string, unknown>);
     if ("error" in rows) return NextResponse.json({ error: rows.error }, { status: 400 });
     const v = await createVersion(car.id, meta);
     if (rows.list.length) await db.insert(setupValues).values(rows.list.map((r) => ({ ...r, setupId: v.id })));
@@ -80,8 +80,8 @@ export async function POST(req: NextRequest) {
 type Corner = "FL" | "FR" | "RL" | "RR" | "L" | "R";
 
 /** Validate "fieldId|corner" → value against the car's custom sheet (each field only on its own wheels). */
-async function sheetRows(carModelId: string, values: Record<string, unknown>) {
-  const template = await templateForModel(carModelId);
+async function sheetRows(car: { chassisId: string; templateId: string | null }, values: Record<string, unknown>) {
+  const template = await templateForCar(car);
   if (!template.custom) return { error: "This car's setup sheet is a PDF; edit the master instead" } as const;
   const allowed = new Map<string, (Corner | "")[]>();
   for (const a of await loadCustomAreas(template.id))
