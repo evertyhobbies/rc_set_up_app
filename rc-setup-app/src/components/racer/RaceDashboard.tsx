@@ -14,7 +14,7 @@ import { SetupDraft } from "./SetupDraft";
 import { PrepPanel } from "./PrepPanel";
 import { FeedbackPanel } from "./FeedbackPanel";
 import type { RunSession, SessionSetup, SetupRef } from "@/lib/practicePinTypes";
-import { LivePopout } from "./LivePopout";
+import { LiveScoring } from "./LiveScoring";
 import { Standings } from "./Standings";
 
 type Tx = {
@@ -433,11 +433,16 @@ export function RaceDashboard({
             paused={est?.paused ?? false}
           />
         ) : (
-          <LivePopout
-            key={feed}
-            url={`https://${trackSlug}.liverc.com/live/${feed === "scoring" ? "scoring/" : ""}`}
-            what={feed === "scoring" ? "Live timing" : "Video and timing"}
-          />
+          feed === "scoring" ? (
+            <LiveScoring trackSlug={trackSlug} />
+          ) : (
+            <iframe
+              title="LiveRC video and timing"
+              src={`https://${trackSlug}.liverc.com/live/`}
+              className="w-full flex-1 bg-white"
+              allow="autoplay; fullscreen"
+            />
+          )
         )}
       </div>
     </div>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CarPicker, type ModelChoice } from "./CarPicker";
 import { useDashboardDays } from "./DashboardDays";
-import { LivePopout } from "./LivePopout";
+import { LiveScoring } from "./LiveScoring";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LeaderRow } from "@/app/api/racer/practice/route";
 import { PracticeAnalysis } from "./PracticeAnalysis";
@@ -217,7 +217,7 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
           </a>
         </div>
         {tab === "live" ? (
-          <LivePopout url={`https://${trackSlug}.liverc.com/live/scoring/`} />
+          <LiveScoring trackSlug={trackSlug} />
         ) : tab === "feedback" && feedbackFor && dayOf(feedbackFor.id) ? (
           <FeedbackPanel
             key={feedbackFor.id}
