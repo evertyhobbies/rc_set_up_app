@@ -1,7 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { migrate } from "drizzle-orm/neon-http/migrator";
-import { isAdmin } from "@/lib/currentUser";
+import { sessionUser } from "@/lib/currentUser";
 import { NextResponse } from "next/server";
 
 // Visit /api/setup/migrate once after deploying, with DATABASE_URL set in
@@ -14,7 +14,8 @@ export async function GET() {
     const bootstrapped = await neon(process.env.DATABASE_URL!)`SELECT 1 FROM users WHERE role = 'admin' AND email IS NOT NULL LIMIT 1`
       .then((r) => r.length > 0)
       .catch(() => true); // can't tell: fail closed
-    if (bootstrapped && !(await isAdmin().catch(() => false)))
+    // The signed-in admin, even while previewing as the demo racer
+    if (bootstrapped && (await sessionUser().catch(() => null))?.role !== "admin")
       return NextResponse.json({ ok: false, error: "Admins only" }, { status: 403 });
   }
   try {
