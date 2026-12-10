@@ -8,6 +8,7 @@ import { CarFilter } from "@/components/racer/CarFilter";
 import { InsightsPanel } from "@/components/racer/InsightsPanel";
 import { DashboardDays } from "@/components/racer/DashboardDays";
 import { DayBar } from "@/components/racer/DayBar";
+import { TxQuick } from "@/components/racer/TxQuick";
 import { carChoices } from "@/lib/garage";
 import { currentUserId } from "@/lib/currentUser";
 import { carsOnDate } from "@/lib/transponderCars";
@@ -66,7 +67,8 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
         back="/"
       />
 
-      <div className="mb-3 inline-flex rounded-md border border-line bg-surface-1 p-1" role="tablist" aria-label="Data source">
+      <div className="mb-3 flex flex-wrap items-stretch gap-2">
+      <div className="inline-flex rounded-md border border-line bg-surface-1 p-1" role="tablist" aria-label="Data source">
         {[
           { key: "race", label: "Race event" },
           { key: "practice", label: "Open practice" },
@@ -83,6 +85,8 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
             {m.label}
           </Link>
         ))}
+      </div>
+      <TxQuick txs={txs.map((t) => ({ id: t.id, number: t.number, classLabel: t.classLabel, active: t.active }))} models={models} />
       </div>
 
       <CarFilter txs={allTx} mode={mode} only={only} />
