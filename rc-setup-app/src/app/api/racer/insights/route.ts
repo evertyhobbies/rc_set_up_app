@@ -11,7 +11,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /** GET /api/racer/insights — your runs and your class's numbers over the joined days, for the dashboard panel. */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  // ?days=2026-12-03,2026-12-05 shows those days (the dashboard's day bar); else the saved choice
+  const q = (req.nextUrl.searchParams.get("days") ?? "").split(",").filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 120);
   const [s, txs] = await Promise.all([getRacerSettings(), listTransponders()]);
   if (!s.trackSlug)
     return NextResponse.json({ error: "Pick a track first" }, { status: 400 });
@@ -24,7 +26,7 @@ export async function GET() {
         eventDate: s.eventDate,
         joinFrom: s.joinFrom,
         joinTo: s.joinTo,
-        joinDays: s.joinDays,
+        joinDays: q.length ? q.join(",") : s.joinDays,
         txs: active,
       }),
     );

@@ -371,3 +371,16 @@ async function calendarOf(slug: string, txs: string[], race: string[]) {
     race,
   };
 }
+
+/** The event's own days (its listed date through its last race) and the days races ran. */
+export async function eventDays(slug: string, eventId: string, eventDate: string | null) {
+  const page = await fetchEventPage(slug, eventId);
+  const raceDays = [...new Set(page.completed.map((c) => c.at?.slice(0, 10)).filter((d): d is string => !!d))].sort();
+  const from = eventDate ?? raceDays[0] ?? null;
+  if (!from) return { days: [] as string[], raceDays };
+  const last = raceDays[raceDays.length - 1];
+  const to = last && last > from ? last : from;
+  const days: string[] = [];
+  for (let d = from; d <= to && days.length < 30; d = addDays(d, 1)) days.push(d);
+  return { days, raceDays };
+}

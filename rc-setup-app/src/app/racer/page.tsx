@@ -6,6 +6,8 @@ import { getRacerSettings, listBrands, listTransponders } from "@/lib/racer";
 import { EventDialog } from "@/components/racer/EventDialog";
 import { CarFilter } from "@/components/racer/CarFilter";
 import { InsightsPanel } from "@/components/racer/InsightsPanel";
+import { DashboardDays } from "@/components/racer/DashboardDays";
+import { DayBar } from "@/components/racer/DayBar";
 import { carChoices } from "@/lib/garage";
 import { currentUserId } from "@/lib/currentUser";
 import { carsOnDate } from "@/lib/transponderCars";
@@ -44,6 +46,7 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl bg-surface-0 px-5 py-8">
+      <DashboardDays key={`${s.trackSlug ?? ""}:${s.eventId ?? ""}`}>
       <div className="mb-5 grid items-start gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div>
       <PageHeader
@@ -83,6 +86,7 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
       </div>
 
       <CarFilter txs={allTx} mode={mode} only={only} />
+      {s.trackSlug && <DayBar trackSlug={s.trackSlug} />}
         </div>
         {s.trackSlug && allTx.length > 0 && (
           <InsightsPanel
@@ -124,6 +128,7 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
           eventDate={s.eventDate ?? null}
         />
       )}
+      </DashboardDays>
     </main>
   );
 }

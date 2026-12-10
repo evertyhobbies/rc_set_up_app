@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Insights, Run, Stat } from "@/lib/insights";
-import { DayPicker } from "./DayPicker";
+import { useDashboardDays } from "./DashboardDays";
 
 type Tx = {
   number: string;
@@ -82,11 +82,14 @@ export function InsightsPanel({
   const [syncing, setSyncing] = useState<string | null>(null);
   const seq = useRef(0);
 
+  const { days } = useDashboardDays();
+  const daysKey = (days ?? []).join(",");
   const load = useCallback(async () => {
+    if (days === null) return; // wait for the dashboard's days
     const id = ++seq.current;
     setLoading(true);
     try {
-      const r = await fetch("/api/racer/insights", { cache: "no-store" });
+      const r = await fetch(`/api/racer/insights${daysKey ? `?days=${daysKey}` : ""}`, { cache: "no-store" });
       const d = await r.json();
       if (id !== seq.current) return;
       if (d.error) setError(d.error);
@@ -100,30 +103,13 @@ export function InsightsPanel({
     } finally {
       if (id === seq.current) setLoading(false);
     }
-  }, []);
+  }, [daysKey, days === null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     load();
     // The practice day list can join its picked days here
     window.addEventListener("insights-reload", load);
     return () => window.removeEventListener("insights-reload", load);
   }, [load]);
-
-  // Join exactly these days (null = back to the event's own days)
-  const join = async (days: string[] | null) => {
-    await fetch("/api/racer/insights", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ days: days ?? [] }),
-    });
-    load();
-  };
-  const [pick, setPick] = useState<string[] | null>(null); // days being picked in the calendar
-  const calendar = useMemo(() => {
-    const mine = new Map<string, number>(Object.entries(data?.calendar.mine ?? {}));
-    for (const d of [...(data?.calendar.race ?? []), ...(data?.range.days ?? [])])
-      if (!mine.has(d)) mine.set(d, 1); // race days and days already shown are pickable too
-    return { mine, track: new Map<string, number>(Object.entries(data?.calendar.track ?? {})) };
-  }, [data]);
 
   const sync = async () => {
     if (!data) return;
@@ -189,7 +175,6 @@ export function InsightsPanel({
     setDrivers((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d].slice(-5)));
 
   const range = data?.range;
-  const joined = !!range?.joined;
 
   return (
     <section
@@ -204,39 +189,13 @@ export function InsightsPanel({
             {range.baseTo !== range.baseFrom ? `–${fmtDay(range.baseTo).replace(/^\w+ /, "")}` : ""}
           </span>
         )}
-        {data?.suggest && !joined && (
-          <button
-            onClick={() => join(data.suggest!.days)}
-            className="rounded-full border border-line px-3 py-1 text-xs text-ink-primary hover:border-accent/50 hover:text-accent"
-            title="Join the practice days before the race into one view"
-          >
-            {data.suggest.label}
-          </button>
+        {range && (
+          <span className="ml-auto text-xs text-ink-muted">
+            {range.days.length === 1
+              ? fmtDay(range.days[0])
+              : `${fmtDay(range.from)} – ${fmtDay(range.to)} · ${range.days.length} days`}
+          </span>
         )}
-        {joined && (
-          <button
-            onClick={() => join(null)}
-            className="rounded-full border border-line px-3 py-1 text-xs text-ink-secondary hover:text-ink-primary"
-            title="Back to the event's own days"
-          >
-            Joined · {range!.days.length} days · Unjoin ✕
-          </button>
-        )}
-        <div className="ml-auto">
-          {range && (
-            <DayPicker
-              myDays={calendar.mine}
-              trackDays={calendar.track}
-              selected={pick ?? range.days}
-              onChange={setPick}
-              onClose={() => {
-                if (pick && pick.join(",") !== range.days.join(",")) join(pick.length ? pick : null);
-                setPick(null);
-              }}
-              extraNote="Pick any practice and race days to join them into one view"
-            />
-          )}
-        </div>
       </div>
 
       {data?.needsSync && (
