@@ -4,6 +4,7 @@ import { cache } from "react";
 import { db } from "@/db";
 import { carModels, cars, setupTemplates, setups, users } from "@/db/schema";
 import { auth } from "@/auth";
+import { cookies } from "next/headers";
 import { DEFAULT_PREFS, normalizePrefs, type DisplayPrefs } from "./theme";
 
 export type CurrentUser = { id: string; role: string; name: string | null; email: string | null; image: string | null };
@@ -21,7 +22,7 @@ const cols = { id: users.id, role: users.role, name: users.name, email: users.em
  * goes through here. Local development without login configured falls back to
  * the owner (or AS_USER_ID); on Vercel a session is always required.
  */
-export const currentUser = cache(async (): Promise<CurrentUser> => {
+export const sessionUser = cache(async (): Promise<CurrentUser> => {
   const loginConfigured = !!process.env.AUTH_GOOGLE_ID || !!process.env.VERCEL;
   if (loginConfigured) {
     const session = await auth();
@@ -41,6 +42,38 @@ export const currentUser = cache(async (): Promise<CurrentUser> => {
   if (u) return u;
   const [created] = await db.insert(users).values({ name: "Owner", role: "admin" }).returning(cols);
   return created;
+});
+
+/** The shared demo racer an admin can preview the app as: a regular racer account with no admin rights. */
+export const DEMO_EMAIL = "demo-racer@rc-setup.app";
+export const PREVIEW_COOKIE = "rcs_preview";
+export async function demoUser(): Promise<CurrentUser> {
+  const [u] = await db.select(cols).from(users).where(eq(users.email, DEMO_EMAIL));
+  if (u) return u;
+  const [created] = await db
+    .insert(users)
+    .values({ name: "Demo Racer", email: DEMO_EMAIL, role: "racer" })
+    .onConflictDoNothing()
+    .returning(cols);
+  return created ?? (await db.select(cols).from(users).where(eq(users.email, DEMO_EMAIL)))[0];
+}
+
+/** Whether an admin is previewing the app as the demo racer (and who they really are). */
+export const previewing = cache(async (): Promise<CurrentUser | null> => {
+  const real = await sessionUser();
+  if (real.role !== "admin") return null;
+  const jar = await cookies();
+  return jar.get(PREVIEW_COOKIE)?.value === "demo" ? real : null;
+});
+
+/**
+ * The racer every page and query acts as: the signed-in racer, or the demo racer while an admin
+ * previews the app as a regular racer (App Setup → Preview as a racer).
+ */
+export const currentUser = cache(async (): Promise<CurrentUser> => {
+  const real = await sessionUser();
+  if (await previewing()) return demoUser();
+  return real;
 });
 
 /** Your display preferences; the defaults if you're signed out or they can't be read (e.g. before migration 0019). */

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { rows } from "@/lib/rows";
 import { currentUser } from "@/lib/currentUser";
 import { PageHeader } from "@/components/PageHeader";
+import { PreviewToggle } from "@/components/PreviewToggle";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,20 @@ export default async function AdminPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-8">
-      <PageHeader title="App setup" sub="Your transponders, the model database and who can sign in" />
+      <PageHeader
+        title="App setup"
+        sub="Your transponders, the model database and who can sign in"
+        right={
+          me.role === "admin" ? (
+            <PreviewToggle
+              on
+              className="rounded-md border border-line bg-surface-1 px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40"
+            >
+              Preview as a racer
+            </PreviewToggle>
+          ) : undefined
+        }
+      />
       {waiting > 0 && (
         <Link href="/files" className="mb-6 block rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn hover:border-warn">
           {waiting} file{waiting === 1 ? "" : "s"} from racers waiting for your review →
