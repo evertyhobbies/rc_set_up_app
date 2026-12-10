@@ -174,10 +174,7 @@ export function InsightsPanel({
   );
 
   const range = data?.range;
-  const joined =
-    range && range.eventDate
-      ? range.from !== range.eventDate || range.to !== range.eventDate
-      : false;
+  const joined = range ? range.from !== range.baseFrom || range.to !== range.baseTo : false;
   const dayCount = range
     ? Math.round((Date.parse(range.to) - Date.parse(range.from)) / 864e5) + 1
     : 0;
@@ -191,7 +188,8 @@ export function InsightsPanel({
       <div className="flex flex-wrap items-center gap-2">
         {range?.eventDate && eventName && (
           <span className="rounded-full border border-accent/50 bg-accent/10 px-3 py-1 text-xs text-accent">
-            {eventName} · {fmtDay(range.eventDate)}
+            {eventName} · {fmtDay(range.baseFrom)}
+            {range.baseTo !== range.baseFrom ? `–${fmtDay(range.baseTo).replace(/^\w+ /, "")}` : ""}
           </span>
         )}
         {data?.suggest && !joined && (
@@ -207,7 +205,7 @@ export function InsightsPanel({
           <button
             onClick={() => join(null, null)}
             className="rounded-full border border-line px-3 py-1 text-xs text-ink-secondary hover:text-ink-primary"
-            title="Back to the race day only"
+            title="Back to the event's own days"
           >
             Joined · Unjoin ✕
           </button>
@@ -405,7 +403,7 @@ function RangeForm({
             onClick={() => onJoin(null, null)}
             className="text-xs text-ink-muted hover:text-ink-primary"
           >
-            Race day only
+            Event days only
           </button>
         ) : (
           <span />
