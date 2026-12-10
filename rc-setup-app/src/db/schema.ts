@@ -323,6 +323,7 @@ export const racerSettings = pgTable("racer_settings", {
   // Dashboard insights: days joined into one view (YYYY-MM-DD); null = the event's day
   joinFrom: text("join_from"),
   joinTo: text("join_to"),
+  joinDays: text("join_days"), // exact days joined, "2026-12-03,2026-12-05" (wins over join_from/to)
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 

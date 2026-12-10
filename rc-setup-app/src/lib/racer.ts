@@ -24,6 +24,7 @@ export async function getRacerSettings(): Promise<RacerSettings> {
       tireSauceMin: null,
       joinFrom: null,
       joinTo: null,
+      joinDays: null,
       updatedAt: new Date(0),
     }
   );

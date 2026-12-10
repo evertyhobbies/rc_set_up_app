@@ -35,17 +35,26 @@ export function DayPicker({
   trackDays,
   selected,
   onChange,
+  onClose,
+  extraNote,
 }: {
   myDays: Map<string, number>; // date → your runs that day
   trackDays: Map<string, number>; // date → sessions at the track
   selected: string[];
   onChange: (days: string[]) => void;
+  onClose?: () => void; // called when the calendar closes (to save the choice once)
+  extraNote?: string; // an extra legend line
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const latestMine = useMemo(() => [...myDays.keys()].sort().pop() ?? new Date().toISOString().slice(0, 10), [myDays]);
   const [view, setView] = useState(() => latestMine.slice(0, 7));
   const sel = useMemo(() => new Set(selected), [selected]);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) onClose?.();
+    wasOpen.current = open;
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => setView((selected.length ? [...selected].sort().pop()! : latestMine).slice(0, 7)), [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -141,6 +150,7 @@ export function DayPicker({
             <div className="flex items-center gap-1.5">
               <span className="inline-block h-1 w-1 rounded-full bg-ink-muted" /> Practice at the track, none of your runs
             </div>
+            {extraNote && <div>{extraNote}</div>}
           </div>
           <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-2 text-xs">
             <button className="text-accent" onClick={() => onChange(latestEvent([...myDays.keys()]))}>
