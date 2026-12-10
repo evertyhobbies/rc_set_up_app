@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Insights, Run, Stat } from "@/lib/insights";
+import { DayPicker } from "./DayPicker";
 
 type Tx = {
   number: string;
@@ -78,7 +79,6 @@ export function InsightsPanel({
   const [stat, setStat] = useState<Key>("best");
   const [field, setField] = useState(false);
   const [drivers, setDrivers] = useState<string[]>([]);
-  const [rangeOpen, setRangeOpen] = useState(false);
   const [syncing, setSyncing] = useState<string | null>(null);
   const seq = useRef(0);
 
@@ -105,15 +105,22 @@ export function InsightsPanel({
     load();
   }, [load]);
 
-  const join = async (from: string | null, to: string | null) => {
-    setRangeOpen(false);
+  // Join exactly these days (null = back to the event's own days)
+  const join = async (days: string[] | null) => {
     await fetch("/api/racer/insights", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to }),
+      body: JSON.stringify({ days: days ?? [] }),
     });
     load();
   };
+  const [pick, setPick] = useState<string[] | null>(null); // days being picked in the calendar
+  const calendar = useMemo(() => {
+    const mine = new Map<string, number>(Object.entries(data?.calendar.mine ?? {}));
+    for (const d of [...(data?.calendar.race ?? []), ...(data?.range.days ?? [])])
+      if (!mine.has(d)) mine.set(d, 1); // race days and days already shown are pickable too
+    return { mine, track: new Map<string, number>(Object.entries(data?.calendar.track ?? {})) };
+  }, [data]);
 
   const sync = async () => {
     if (!data) return;
@@ -179,10 +186,7 @@ export function InsightsPanel({
     setDrivers((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d].slice(-5)));
 
   const range = data?.range;
-  const joined = range ? range.from !== range.baseFrom || range.to !== range.baseTo : false;
-  const dayCount = range
-    ? Math.round((Date.parse(range.to) - Date.parse(range.from)) / 864e5) + 1
-    : 0;
+  const joined = !!range?.joined;
 
   return (
     <section
@@ -199,7 +203,7 @@ export function InsightsPanel({
         )}
         {data?.suggest && !joined && (
           <button
-            onClick={() => join(data.suggest!.from, data.suggest!.to)}
+            onClick={() => join(data.suggest!.days)}
             className="rounded-full border border-line px-3 py-1 text-xs text-ink-primary hover:border-accent/50 hover:text-accent"
             title="Join the practice days before the race into one view"
           >
@@ -208,29 +212,25 @@ export function InsightsPanel({
         )}
         {joined && (
           <button
-            onClick={() => join(null, null)}
+            onClick={() => join(null)}
             className="rounded-full border border-line px-3 py-1 text-xs text-ink-secondary hover:text-ink-primary"
             title="Back to the event's own days"
           >
-            Joined · Unjoin ✕
+            Joined · {range!.days.length} days · Unjoin ✕
           </button>
         )}
-        <div className="relative ml-auto">
-          <button
-            onClick={() => setRangeOpen((o) => !o)}
-            aria-expanded={rangeOpen}
-            className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-xs text-ink-primary hover:border-accent/40"
-          >
-            {range
-              ? `${fmtDay(range.from)}${range.from !== range.to ? ` – ${fmtDay(range.to)}` : ""} · ${dayCount} day${dayCount === 1 ? "" : "s"}`
-              : "Days"}{" "}
-            ▾
-          </button>
-          {rangeOpen && range && (
-            <RangeForm
-              range={range}
-              onJoin={join}
-              onClose={() => setRangeOpen(false)}
+        <div className="ml-auto">
+          {range && (
+            <DayPicker
+              myDays={calendar.mine}
+              trackDays={calendar.track}
+              selected={pick ?? range.days}
+              onChange={setPick}
+              onClose={() => {
+                if (pick && pick.join(",") !== range.days.join(",")) join(pick.length ? pick : null);
+                setPick(null);
+              }}
+              extraNote="Pick any practice and race days to join them into one view"
             />
           )}
         </div>
@@ -415,71 +415,6 @@ function DriverPicker({ all, picked, onPick }: { all: string[]; picked: string[]
           <p className="mt-1 px-2 text-[10px] text-ink-muted">{all.length} drivers in your class · up to 5 on the chart</p>
         </div>
       )}
-    </div>
-  );
-}
-
-function RangeForm({
-  range,
-  onJoin,
-  onClose,
-}: {
-  range: Insights["range"];
-  onJoin: (f: string | null, t: string | null) => void;
-  onClose: () => void;
-}) {
-  const [from, setFrom] = useState(range.from);
-  const [to, setTo] = useState(range.to);
-  return (
-    <div className="absolute right-0 z-20 mt-1 w-72 rounded-lg border border-line bg-surface-1 p-3 shadow-lg">
-      <p className="mb-2 text-xs text-ink-secondary">
-        Join these days into one view
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="text-[11px] text-ink-muted">
-          From
-          <input
-            type="date"
-            value={from}
-            max={to}
-            onChange={(e) => setFrom(e.target.value)}
-            className="mt-0.5 w-full rounded-md border border-line bg-surface-2 px-2 py-1 text-xs text-ink-primary"
-          />
-        </label>
-        <label className="text-[11px] text-ink-muted">
-          To
-          <input
-            type="date"
-            value={to}
-            min={from}
-            onChange={(e) => setTo(e.target.value)}
-            className="mt-0.5 w-full rounded-md border border-line bg-surface-2 px-2 py-1 text-xs text-ink-primary"
-          />
-        </label>
-      </div>
-      <div className="mt-3 flex items-center justify-between">
-        {range.eventDate ? (
-          <button
-            onClick={() => onJoin(null, null)}
-            className="text-xs text-ink-muted hover:text-ink-primary"
-          >
-            Event days only
-          </button>
-        ) : (
-          <span />
-        )}
-        <div className="flex gap-2">
-          <button onClick={onClose} className="text-xs text-ink-muted">
-            Cancel
-          </button>
-          <button
-            onClick={() => onJoin(from, to)}
-            className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-on-accent"
-          >
-            Join days
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

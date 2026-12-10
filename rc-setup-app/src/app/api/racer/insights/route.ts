@@ -24,6 +24,7 @@ export async function GET() {
         eventDate: s.eventDate,
         joinFrom: s.joinFrom,
         joinTo: s.joinTo,
+        joinDays: s.joinDays,
         txs: active,
       }),
     );
@@ -38,28 +39,17 @@ export async function GET() {
 const day = (v: unknown) =>
   typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
 
-/** POST { from, to } — join days into one view (null/empty resets to the event's day). Max 120 days. */
+/** POST { days: ["2026-12-03", …] } — join exactly these days (empty/none resets to the event's days). Max 120 days. */
 export async function POST(req: NextRequest) {
-  const b = (await req.json().catch(() => ({}))) as {
-    from?: unknown;
-    to?: unknown;
-  };
-  let from = day(b.from);
-  let to = day(b.to);
-  if (from && to && from > to) [from, to] = [to, from];
-  if (from && to && Date.parse(to) - Date.parse(from) > 120 * 864e5)
-    return NextResponse.json(
-      { error: "Join up to 120 days at a time" },
-      { status: 400 },
-    );
+  const b = (await req.json().catch(() => ({}))) as { days?: unknown };
+  const days = [...new Set((Array.isArray(b.days) ? b.days : []).map(day).filter((d): d is string => !!d))].sort();
+  if (days.length > 120) return NextResponse.json({ error: "Join up to 120 days at a time" }, { status: 400 });
+  const joinDays = days.length ? days.join(",") : null;
   const userId = await currentUserId();
   await db
     .insert(racerSettings)
-    .values({ userId, joinFrom: from, joinTo: to, updatedAt: new Date() })
-    .onConflictDoUpdate({
-      target: racerSettings.userId,
-      set: { joinFrom: from, joinTo: to, updatedAt: new Date() },
-    });
+    .values({ userId, joinDays, joinFrom: null, joinTo: null, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: racerSettings.userId, set: { joinDays, joinFrom: null, joinTo: null, updatedAt: new Date() } });
   revalidatePath("/racer");
   return NextResponse.json({ ok: true });
 }

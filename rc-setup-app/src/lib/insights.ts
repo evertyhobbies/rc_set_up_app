@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, between, eq, inArray } from "drizzle-orm";
+import { and, asc, between, eq, gte, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { practiceDays, practiceMonths, practiceSessions } from "@/db/schema";
 import { lapSeconds } from "./lapTime";
@@ -40,8 +40,18 @@ export type Run = {
 };
 export type Insights = {
   // base: the event's own days (first to last race), the view before any joining
-  range: { from: string; to: string; eventDate: string | null; baseFrom: string; baseTo: string };
-  suggest: { from: string; to: string; label: string } | null;
+  range: {
+    from: string;
+    to: string;
+    eventDate: string | null;
+    baseFrom: string;
+    baseTo: string;
+    days: string[]; // the days shown (practice days needn't be next to each other)
+    joined: boolean; // days differ from the event's own
+  };
+  suggest: { days: string[]; label: string } | null;
+  // For the day picker: your practice runs per day, practice sessions at the track, the event's race days
+  calendar: { mine: Record<string, number>; track: Record<string, number>; race: string[] };
   needsSync: boolean;
   runs: Run[];
   warnings: string[];
@@ -106,6 +116,7 @@ export async function buildInsights(opts: {
   eventDate: string | null;
   joinFrom: string | null;
   joinTo: string | null;
+  joinDays?: string | null;
   txs: string[];
 }): Promise<Insights> {
   const { slug, eventId, eventDate, txs } = opts;
@@ -122,9 +133,33 @@ export async function buildInsights(opts: {
     .map((c) => c.at?.slice(0, 10))
     .filter((d): d is string => !!d)
     .sort();
-  const { from, to, baseFrom, baseTo } = rangeOf(opts, raceDays[raceDays.length - 1] ?? null);
-  const range = { from, to, eventDate, baseFrom, baseTo };
-  if (!txs.length) return { range, suggest: null, needsSync: false, runs, warnings };
+  const r0 = rangeOf(opts, raceDays[raceDays.length - 1] ?? null);
+  const { baseFrom, baseTo } = r0;
+  const picked = (opts.joinDays ?? "")
+    .split(",")
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  const datesBetween = (a: string, b: string) => {
+    const out: string[] = [];
+    for (let d = a; d <= b && out.length < 400; d = addDays(d, 1)) out.push(d);
+    return out;
+  };
+  const shown = picked.length ? [...new Set(picked)] : datesBetween(r0.from, r0.to);
+  const from = shown[0];
+  const to = shown[shown.length - 1];
+  const inSel = (d: string) => shown.includes(d);
+  const baseDays = datesBetween(baseFrom, baseTo);
+  const range = {
+    from,
+    to,
+    eventDate,
+    baseFrom,
+    baseTo,
+    days: shown,
+    joined: shown.join(",") !== baseDays.join(","),
+  };
+  const calendar = await calendarOf(slug, txs, [...new Set(raceDays)]);
+  if (!txs.length) return { range, suggest: null, calendar, needsSync: false, runs, warnings };
 
   // ---- Practice: your stored sessions in the range, and each day's class field
   const sessions = await db
@@ -138,7 +173,8 @@ export async function buildInsights(opts: {
         between(practiceSessions.date, from, to),
       ),
     )
-    .orderBy(asc(practiceSessions.date), asc(practiceSessions.at));
+    .orderBy(asc(practiceSessions.date), asc(practiceSessions.at))
+    .then((xs) => xs.filter((x) => inSel(x.date)));
   const days = await db
     .select()
     .from(practiceDays)
@@ -232,7 +268,7 @@ export async function buildInsights(opts: {
             if (want.has(d.transponder) && r.status === "complete" && r.resultId) {
               const at = ranAt(r);
               const day = at?.slice(0, 10) ?? baseTo;
-              if (day < from || day > to) continue;
+              if (!inSel(day)) continue;
               const isMain = /main/i.test(ref.name) || /main/i.test(r.heat ?? "");
               mine.push({
                 tx: d.transponder,
@@ -279,7 +315,7 @@ export async function buildInsights(opts: {
 
   // Suggest joining the practice days right before the event (up to a week) that you ran in
   let suggest: Insights["suggest"] = null;
-  if (eventDate && from === baseFrom) {
+  if (eventDate && !range.joined) {
     const before = await db
       .selectDistinct({ date: practiceSessions.date })
       .from(practiceSessions)
@@ -300,11 +336,38 @@ export async function buildInsights(opts: {
       const first = before[0].date;
       const last = before[before.length - 1].date;
       suggest = {
-        from: first,
-        to,
+        days: [...new Set([...before.map((b) => b.date), ...shown])].sort(),
         label: `+ Practice ${fmtDay(first)}${first !== last ? `–${fmtDay(last).replace(/^\w+ /, "")}` : ""}`,
       };
     }
   }
-  return { range, suggest, needsSync, runs, warnings };
+  return { range, suggest, calendar, needsSync, runs, warnings };
+}
+
+/** Days for the picker: your practice runs per day (last year), track practice days, and the event's race days. */
+async function calendarOf(slug: string, txs: string[], race: string[]) {
+  const since = addDays(today(), -400);
+  const mine = txs.length
+    ? await db
+        .select({ date: practiceSessions.date, n: sql<number>`count(*)::int` })
+        .from(practiceSessions)
+        .where(
+          and(
+            eq(practiceSessions.trackSlug, slug),
+            eq(practiceSessions.kind, "practice"),
+            inArray(practiceSessions.transponder, txs),
+            gte(practiceSessions.date, since),
+          ),
+        )
+        .groupBy(practiceSessions.date)
+    : [];
+  const track = await db
+    .select({ date: practiceDays.date, n: practiceDays.sessions })
+    .from(practiceDays)
+    .where(and(eq(practiceDays.trackSlug, slug), gte(practiceDays.date, since), sql`${practiceDays.sessions} > 0`));
+  return {
+    mine: Object.fromEntries(mine.map((m) => [m.date, Number(m.n)])),
+    track: Object.fromEntries(track.map((t) => [t.date, t.n])),
+    race,
+  };
 }
