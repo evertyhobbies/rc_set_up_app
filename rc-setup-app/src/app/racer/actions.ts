@@ -42,7 +42,7 @@ async function usableBrand(brandId: string | null | undefined) {
 /** Follow a LiveRC track (clears the event when the track changes). */
 export async function saveTrack(slug: string, name: string) {
   if (!isSlug(slug)) return { error: "Pick a track from the list" };
-  await upsert({ trackSlug: slug.toLowerCase(), trackName: name.slice(0, 120), eventId: null, eventName: null, eventDate: null });
+  await upsert({ trackSlug: slug.toLowerCase(), trackName: name.slice(0, 120), eventId: null, eventName: null, eventDate: null, joinFrom: null, joinTo: null });
   refresh();
   return { ok: true };
 }
@@ -53,6 +53,8 @@ export async function saveEvent(id: string | null, name: string | null, date: st
     eventId: id,
     eventName: name ? name.slice(0, 160) : null,
     eventDate: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+    joinFrom: null,
+    joinTo: null,
   });
   refresh();
   return { ok: true };
