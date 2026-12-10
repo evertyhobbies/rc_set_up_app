@@ -314,6 +314,16 @@ export function RaceDashboard({
                 timers={timers}
                 ahead={next.queueIndex!}
                 tx={txs.find((t) => t.number === next.tx)}
+                // Your other cars: each one's next race, soonest first
+                others={txs
+                  .filter((t) => t.number !== next.tx)
+                  .map((t) => {
+                    const r = upcoming.find((u) => u.tx === t.number);
+                    const st = r ? startOf(r) : null;
+                    return r && st !== null && st !== undefined ? { r, start: st, tx: t, ahead: r.queueIndex! } : null;
+                  })
+                  .filter((x): x is NonNullable<typeof x> => !!x)
+                  .sort((a, b) => a.start - b.start)}
               />
             ) : (
               data.rounds.length === 0 && (
@@ -457,6 +467,7 @@ function NextHero({
   timers,
   ahead,
   tx,
+  others = [],
 }: {
   r: MyRace;
   start: number;
@@ -465,6 +476,7 @@ function NextHero({
   timers: Timers;
   ahead: number;
   tx?: Tx;
+  others?: { r: MyRace; start: number; tx: Tx; ahead: number }[];
 }) {
   const left = (start - now) / 1000;
   const live = left <= 0 && !paused;
@@ -516,6 +528,30 @@ function NextHero({
               {alertAt <= 0 ? "Get ready" : `Alert in ${clock(alertAt)}`}
             </span>
           )}
+        </div>
+      )}
+      {others.length > 0 && (
+        <div className="mt-3 space-y-1.5 border-t border-line/60 pt-3">
+          <div className="text-[10px] uppercase tracking-wide text-ink-muted">Your other cars</div>
+          {others.map((o) => {
+            const l = (o.start - now) / 1000;
+            const soon = timers.alertMin > 0 && l <= timers.alertMin * 60;
+            return (
+              <div key={o.r.key + o.tx.number} className="flex items-baseline justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="truncate text-sm text-ink-primary">{o.tx.classLabel || o.r.className}</div>
+                  <div className="truncate text-xs text-ink-muted">
+                    {shortRound(o.r.round)} · Race {o.r.raceNo}
+                    {o.r.heat ? ` · ${o.r.heat}` : ""} · {o.ahead} race{o.ahead === 1 ? "" : "s"} ahead
+                    {!paused && ` · about ${timeOfDay(o.start)}`}
+                  </div>
+                </div>
+                <div className={`shrink-0 font-mono text-2xl tabular-nums ${soon ? "text-warn" : "text-ink-primary"}`}>
+                  {l <= 0 && !paused ? "NOW" : clock(l)}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
