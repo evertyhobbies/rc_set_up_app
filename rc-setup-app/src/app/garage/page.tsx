@@ -38,7 +38,7 @@ export default async function GaragePage({
 }) {
   const { add } = await searchParams;
   const userId = await currentUserId();
-  const [cars, chassis, parts, bodies] = await Promise.all([
+  const [cars, chassis, parts, bodies, allTx] = await Promise.all([
     rows<Row>(sql`
       SELECT g.id, g.name, g.car_class, g.body, g.notes, g.chassis_model_id, g.motor_part_id, g.esc_part_id,
              m.manufacturer, m.name AS model, m.scale, m.downloads_url,
@@ -73,6 +73,8 @@ export default async function GaragePage({
        WHERE user_id = ${userId} AND category IN ('motors', 'escs') AND NOT retired
        ORDER BY lower(coalesce(brand, '')), lower(name)`),
     listCatalogParts(userId, "bodies"),
+    rows<{ number: string; class_label: string | null; garage_car_id: string | null }>(sql`
+      SELECT number, class_label, garage_car_id FROM transponders WHERE user_id = ${userId} ORDER BY sort_order`),
   ]);
 
   const list: CardCar[] = cars.map((c) => ({
@@ -110,6 +112,12 @@ export default async function GaragePage({
           .filter((p) => p.category === "escs")
           .map(({ id, label }) => ({ id, label }))}
         bodies={pickOptions("bodies", [], bodies)}
+        allTx={allTx.map((t) => ({
+          number: t.number,
+          alias: t.class_label,
+          carId: t.garage_car_id,
+          carName: list.find((c) => c.id === t.garage_car_id)?.name ?? null,
+        }))}
         startAdding={add !== undefined}
       />
     </main>

@@ -11,6 +11,7 @@ import {
   type PartChoice,
 } from "./GarageCarEditor";
 import type { PickOption } from "@/lib/catalogPicks";
+import { GarageTxPicker, type GarageTx } from "./GarageTxPicker";
 
 export type CardCar = EditableCar & {
   chassis: string;
@@ -32,6 +33,7 @@ export function GarageCards({
   motors,
   escs,
   bodies,
+  allTx = [],
   startAdding,
 }: {
   cars: CardCar[];
@@ -39,6 +41,7 @@ export function GarageCards({
   motors: PartChoice[];
   escs: PartChoice[];
   bodies: PickOption[];
+  allTx?: GarageTx[]; // every transponder of yours and the car it's in now
   startAdding: boolean;
 }) {
   const [adding, setAdding] = useState(startAdding || cars.length === 0);
@@ -276,24 +279,7 @@ export function GarageCards({
                       </p>
                     )}
 
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {c.transponders.map((t) => (
-                        <span
-                          key={t.number}
-                          className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs text-ink-secondary"
-                        >
-                          <span className="font-mono text-ink-primary">
-                            {t.number}
-                          </span>
-                          {t.alias ? ` · ${t.alias}` : ""}
-                        </span>
-                      ))}
-                      {!c.transponders.length && (
-                        <span className="text-xs text-ink-muted">
-                          No transponder in it now
-                        </span>
-                      )}
-                    </div>
+                    <GarageTxPicker carId={c.id} carName={c.name} all={allTx} />
 
                     <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                       <div>
