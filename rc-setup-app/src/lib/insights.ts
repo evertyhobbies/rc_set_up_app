@@ -220,8 +220,9 @@ export async function buildInsights(opts: {
       const sheets = await Promise.all(
         page.heatSheets.slice(0, 16).map(async (h) => ({ ref: h, races: await fetchHeatSheet(slug, h.id).catch(() => [] as HsRace[]) })),
       );
-      const ranAt = (r: HsRace) =>
-        page!.completed.find((c) => c.raceNo === r.raceNo && c.at && c.name.toLowerCase().includes(r.className.toLowerCase()))?.at ?? null;
+      // The race's own result id links it to when it finished
+      const finished = new Map(page.completed.map((c) => [c.id, c.at]));
+      const ranAt = (r: HsRace) => (r.resultId ? (finished.get(r.resultId) ?? null) : null);
       const want = new Set(txs);
       type Mine = { tx: string; driver: string; round: string; order: number; race: HsRace; at: string | null; classRaces: HsRace[] };
       const mine: Mine[] = [];

@@ -141,7 +141,7 @@ export function trackUrl(slug: string, path = "") {
 // Race day: event page (heat sheets + completed races) and heat sheets
 
 export type HeatSheetRef = { id: string; name: string; order: number; listIdx: number }; // listIdx: position as LiveRC lists it
-export type Completed = { raceNo: number | null; name: string; at: string | null }; // at: local wall clock "YYYY-MM-DDTHH:MM"
+export type Completed = { id: string; raceNo: number | null; name: string; at: string | null }; // id: race result id; at: local wall clock "YYYY-MM-DDTHH:MM"
 export type HsDriver = { pos: string; carNo: string; driver: string; transponder: string; seed: string | null; seedResult: string | null };
 export type HsRace = {
   raceNo: number;
@@ -189,10 +189,10 @@ export function parseEventPage(html: string): { heatSheets: HeatSheetRef[]; comp
   }
   heatSheets.sort((a, b) => a.order - b.order);
   const completed: Completed[] = [];
-  for (const m of html.matchAll(/view_race_result(?:&amp;|&)id=\d+"[^>]*>([\s\S]*?)<\/a>\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/g)) {
-    const name = text(m[1]);
+  for (const m of html.matchAll(/view_race_result(?:&amp;|&)id=(\d+)"[^>]*>([\s\S]*?)<\/a>\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/g)) {
+    const name = text(m[2]);
     const no = name.match(/^Race\s+(\d+)/i);
-    completed.push({ raceNo: no ? Number(no[1]) : null, name, at: wallClock(text(m[2])) });
+    completed.push({ id: m[1], raceNo: no ? Number(no[1]) : null, name, at: wallClock(text(m[3])) });
   }
   const rankings: RankingRef[] = [];
   for (const m of html.matchAll(/href="[^"]*\?p=([a-z_]+)(?:&amp;|&)id=(\d+)(?:(?:&amp;|&)o=([a-z_]+))?"[^>]*>([\s\S]*?)<\/a>/g)) {
