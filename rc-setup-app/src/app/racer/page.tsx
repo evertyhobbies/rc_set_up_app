@@ -2,7 +2,9 @@ import Link from "next/link";
 import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
 import { PracticeDashboard } from "@/components/racer/PracticeDashboard";
 import { RaceDashboard } from "@/components/racer/RaceDashboard";
-import { getRacerSettings, listTransponders } from "@/lib/racer";
+import { getRacerSettings, listBrands, listTransponders } from "@/lib/racer";
+import { EventDialog } from "@/components/racer/EventDialog";
+import { CarFilter } from "@/components/racer/CarFilter";
 import { carChoices } from "@/lib/garage";
 import { currentUserId } from "@/lib/currentUser";
 import { carsOnDate } from "@/lib/transponderCars";
@@ -13,36 +15,59 @@ export const dynamic = "force-dynamic";
  * Racer Dashboard. Race mode follows the chosen LiveRC event; Practice mode
  * (coming later) will follow the track's open-practice timing with the same transponders.
  */
-export default async function RacerPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
-  const { mode = "race" } = await searchParams;
-  const [s, txs, models, userId] = await Promise.all([getRacerSettings(), listTransponders(), carChoices(), currentUserId()]);
+export default async function RacerPage({ searchParams }: { searchParams: Promise<{ mode?: string; car?: string }> }) {
+  const { mode = "race", car: carParam } = await searchParams;
+  const [s, txs, models, userId, brands] = await Promise.all([
+    getRacerSettings(),
+    listTransponders(),
+    carChoices(),
+    currentUserId(),
+    listBrands(),
+  ]);
+  const brandName = new Map(brands.map((b) => [b.id, b.name]));
   // Race mode: the car each chip is in for the event's day (practice resolves its own day)
   const carOf = mode === "practice" ? null : await carsOnDate(userId, s.eventDate);
   const carLabel = new Map(models.map((m) => [m.id, m.label]));
   const active = txs.filter((t) => t.active);
   const ready = !!(s.trackSlug && s.eventId && active.length);
-  const txList = active.map((t) => {
+  const allTx = active.map((t) => {
     const car = carOf ? carOf[t.number] ?? null : t.garageCarId;
     return { number: t.number, classLabel: t.classLabel, carId: car, carLabel: car ? (carLabel.get(car) ?? null) : null };
   });
+  // ALL / one car: ?car=<transponder number>
+  const only = carParam && allTx.some((t) => t.number === carParam) ? carParam : null;
+  const txList = only ? allTx.filter((t) => t.number === only) : allTx;
+  const trackLine = s.trackName
+    ? `${s.trackName}${mode !== "practice" && s.eventName ? ` · ${s.eventName}` : mode === "practice" ? " · Open practice" : ""}`
+    : "No track picked yet";
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl bg-surface-0 px-5 py-8">
       <PageHeader
         title="Racer Dashboard"
-        sub={s.trackName ? `${s.trackName}${mode !== "practice" && s.eventName ? ` · ${s.eventName}` : mode === "practice" ? " · Open practice" : ""}` : "No track picked yet"}
+        sub={
+          <>
+            {trackLine}
+            <EventDialog
+              label={s.trackName ? (mode === "practice" ? "Change track" : "Change event") : "Pick track"}
+              settings={{ trackSlug: s.trackSlug, trackName: s.trackName, eventId: s.eventId, eventName: s.eventName, eventDate: s.eventDate }}
+              txs={txs.map((t) => ({ id: t.id, number: t.number, classLabel: t.classLabel, carId: t.garageCarId, active: t.active, brand: t.brandId ? (brandName.get(t.brandId) ?? null) : null }))}
+              models={models}
+            />
+          </>
+        }
         back="/"
         right={<Link href="/racer/settings" className={btnGhost}>Settings</Link>}
       />
 
-      <div className="mb-5 inline-flex rounded-md border border-line bg-surface-1 p-1" role="tablist" aria-label="Data source">
+      <div className="mb-3 inline-flex rounded-md border border-line bg-surface-1 p-1" role="tablist" aria-label="Data source">
         {[
           { key: "race", label: "Race event" },
           { key: "practice", label: "Open practice" },
         ].map((m) => (
           <Link
             key={m.key}
-            href={`/racer?mode=${m.key}`}
+            href={`/racer?mode=${m.key}${only ? `&car=${encodeURIComponent(only)}` : ""}`}
             role="tab"
             aria-selected={mode === m.key}
             className={`rounded px-4 py-1.5 text-sm transition-colors ${
@@ -53,6 +78,8 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
           </Link>
         ))}
       </div>
+
+      <CarFilter txs={allTx} mode={mode} only={only} />
 
       {mode === "practice" ? (
         s.trackSlug && active.length ? (
