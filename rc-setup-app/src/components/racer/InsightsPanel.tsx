@@ -632,14 +632,16 @@ function Chart({
   const ticks = [0, 0.5, 1].map((f) => lo + f * (hi - lo));
 
   // Day breaks and labels
-  const breaks: { i: number; label: string }[] = [];
+  const breaks: { i: number; label: string; show: boolean }[] = [];
+  let lastX = -1e9;
   runs.forEach((r, i) => {
     const prev = runs[i - 1];
-    if (!prev || prev.date !== r.date || prev.kind !== r.kind)
-      breaks.push({
-        i,
-        label: `${r.kind === "race" ? "Race" : "Practice"} ${fmtDay(r.date)}`,
-      });
+    if (!prev || prev.date !== r.date || prev.kind !== r.kind) {
+      // Skip a label that would run into the one before it (a day with a single run)
+      const show = xs(i) - lastX > 82;
+      if (show) lastX = xs(i);
+      breaks.push({ i, label: `${r.kind === "race" ? "Race" : "Practice"} ${fmtDay(r.date)}`, show });
+    }
   });
 
   const path = (pts: (number | null)[]) => {
@@ -707,14 +709,11 @@ function Chart({
                 strokeDasharray="3 3"
               />
             )}
-            <text
-              x={Math.max(L, xs(b.i) - 4)}
-              y={H - 8}
-              fontSize={10}
-              fill="rgb(var(--ink-muted))"
-            >
-              {b.label}
-            </text>
+            {b.show && (
+              <text x={Math.max(L, xs(b.i) - 4)} y={H - 8} fontSize={10} fill="rgb(var(--ink-muted))">
+                {b.label}
+              </text>
+            )}
           </g>
         ))}
         {runs.map((r, i) =>
