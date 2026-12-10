@@ -44,8 +44,10 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
   const [month, setMonth] = useState<string | null>(null);
   const [months, setMonths] = useState<PracticeMonth[]>([]);
   const [dates, setDates] = useState<PracticeDate[] | null>(null);
-  const [date, setDate] = useState<string | null>(null);
-  const [day, setDay] = useState<DayData | null>(null);
+  // Selected practice days (one, or several with "Multiple days"); each day's data loads on its own
+  const [picked, setPicked] = useState<string[]>([]);
+  const [multi, setMulti] = useState(false);
+  const [loaded, setLoaded] = useState<Record<string, DayData>>({});
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [tab, setTab] = useState<"live" | "laps" | "board" | "analysis" | "setup" | "prep" | "feedback">("live");
@@ -66,36 +68,56 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
         setMonths(d.months);
         setDates(d.dates);
         if (!month) setMonth(d.month);
-        setDate((cur) => (cur && d.dates.some((x: PracticeDate) => x.date === cur) ? cur : (d.dates.find((x: PracticeDate) => x.date === today) ?? d.dates[0])?.date ?? null));
+        setPicked((cur) => {
+          if (cur.length) return cur;
+          const first = (d.dates.find((x: PracticeDate) => x.date === today) ?? d.dates[0])?.date;
+          return first ? [first] : [];
+        });
       })
       .catch(() => {});
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trackSlug, month]);
 
-  const loadDay = useCallback(async () => {
-    if (!date) return;
-    try {
-      const r = await fetch(`/api/racer/practice?date=${date}${date === today ? "&today=1" : ""}`, { cache: "no-store" });
-      const d = await r.json();
-      if (d.error) setError(d.error);
-      else {
-        setError(null);
-        setDay(d);
+  const fetchDay = useCallback(
+    async (d: string) => {
+      try {
+        const r = await fetch(`/api/racer/practice?date=${d}${d === today ? "&today=1" : ""}`, { cache: "no-store" });
+        const j = await r.json();
+        if (j.error) setError(j.error);
+        else {
+          setError(null);
+          setLoaded((m) => ({ ...m, [d]: j }));
+        }
+      } catch {
+        setError("Couldn't reach the app. Check your connection.");
       }
-    } catch {
-      setError("Couldn't reach the app. Check your connection.");
-    }
-  }, [date, today]);
+    },
+    [today],
+  );
+  const pickedKey = picked.join(",");
+  // Reload every picked day (after a change that could touch any of them)
+  const loadDay = useCallback(async () => {
+    await Promise.all(picked.map(fetchDay));
+  }, [pickedKey, fetchDay]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    setDay(null);
-    setSel(null);
-    loadDay();
-    if (date !== today) return;
-    const t = setInterval(loadDay, 30_000); // today's practice keeps coming in
+    for (const d of picked) if (!loaded[d]) fetchDay(d);
+    if (!picked.includes(today)) return;
+    const t = setInterval(() => fetchDay(today), 30_000); // today's practice keeps coming in
     return () => clearInterval(t);
-  }, [date, today, loadDay]);
+  }, [pickedKey, today, fetchDay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pickDay = (d: string) => {
+    setSel(null);
+    if (!multi) return setPicked([d]);
+    setPicked((cur) => (cur.includes(d) ? (cur.length > 1 ? cur.filter((x) => x !== d) : cur) : [...cur, d].sort()));
+  };
+  const days = picked.map((d) => loaded[d]).filter((d): d is DayData => !!d);
+  const allLoaded = days.length === picked.length;
+  const date = picked[picked.length - 1] ?? null; // the latest picked day
+  const day = date ? (loaded[date] ?? null) : null;
+  const dayOf = (sessionId: string) => days.find((d) => d.sessions.some((x) => x.id === sessionId)) ?? day;
 
   // Each chip with the car it was in on the day shown
   const txs = useMemo(
@@ -105,7 +127,7 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
       ),
     [allTxs, day],
   );
-  const selected = day?.sessions.find((s) => s.id === sel) ?? null;
+  const selected = days.flatMap((d) => d.sessions).find((s) => s.id === sel) ?? null;
   const myTx = useMemo(() => new Set(txs.map((t) => t.number)), [txs]);
 
   return (
@@ -114,14 +136,25 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
         {/* Day picker */}
         <div className="rounded-md border border-line bg-surface-1 p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-sm font-medium text-ink-primary">Practice day</span>
+            <span className="text-sm font-medium text-ink-primary">{multi ? "Practice days" : "Practice day"}</span>
+            <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-ink-secondary">
+              <input
+                type="checkbox"
+                checked={multi}
+                onChange={(e) => {
+                  setMulti(e.target.checked);
+                  if (!e.target.checked) setPicked((cur) => cur.slice(-1));
+                }}
+                className="accent-[rgb(var(--accent))]"
+              />
+              Multiple days
+            </label>
             {months.length > 0 && (
               <select
                 aria-label="Month"
                 value={month ?? ""}
                 onChange={(e) => {
                   setMonth(e.target.value);
-                  setDate(null);
                 }}
                 className="rounded-md border border-line bg-surface-2 px-2 py-1 text-sm text-ink-primary outline-none focus:border-accent"
               >
@@ -140,9 +173,10 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
               {dates.map((d) => (
                 <button
                   key={d.date}
-                  onClick={() => setDate(d.date)}
+                  onClick={() => pickDay(d.date)}
+                  aria-pressed={picked.includes(d.date)}
                   className={`rounded-md border px-2.5 py-1 text-left text-xs transition-colors ${
-                    d.date === date ? "border-accent bg-accent/10 text-ink-primary" : "border-line text-ink-secondary hover:border-accent/40"
+                    picked.includes(d.date) ? "border-accent bg-accent/10 text-ink-primary" : "border-line text-ink-secondary hover:border-accent/40"
                   }`}
                 >
                   {d.label.replace(/,\s*\d{4}$/, "")}
@@ -155,28 +189,59 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
         </div>
 
         {error && <div className="rounded-md border border-red-900/60 bg-red-950/30 p-3 text-sm text-red-300">{error}</div>}
-        {date && !day && !error && <p className="text-sm text-ink-muted">Loading sessions…</p>}
+        {picked.length > 0 && !allLoaded && !error && <p className="text-sm text-ink-muted">Loading sessions…</p>}
 
-        {day && (
-          <>
-            <div className="flex items-center justify-between text-xs text-ink-muted">
-              <span>
-                {day.sessions.length} of your sessions · {day.total} at the track
-              </span>
+        {days.length > 1 && (
+          <div className="flex items-center justify-between text-xs text-ink-muted">
+            <span>
+              {days.length} days · {days.reduce((a, d) => a + d.sessions.length, 0)} of your sessions
+            </span>
+            <span className="flex gap-3">
+              <button
+                onClick={async () => {
+                  // Join these days in the insights panel above
+                  await fetch("/api/racer/insights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days: picked }) });
+                  window.dispatchEvent(new Event("insights-reload"));
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="text-accent hover:underline"
+                title="Show these days in the insights panel"
+              >
+                Join in insights ↑
+              </button>
               <button onClick={loadDay} className="hover:text-accent">
                 Refresh ↻
               </button>
+            </span>
+          </div>
+        )}
+        {days.map((day) => (
+          <div key={day.date} className="space-y-3">
+            <div className="flex items-center justify-between text-xs text-ink-muted">
+              <span>
+                {days.length > 1 && (
+                  <span className="mr-1.5 font-medium text-ink-primary">
+                    {new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
+                  </span>
+                )}
+                {day.sessions.length} of your sessions · {day.total} at the track
+              </span>
+              {days.length === 1 && (
+                <button onClick={loadDay} className="hover:text-accent">
+                  Refresh ↻
+                </button>
+              )}
             </div>
             {txs.map((t) => (
               <TxPractice
                 key={t.number}
-                t={t}
+                t={days.length > 1 && day.cars && t.number in day.cars ? { ...t, carId: day.cars[t.number]?.id ?? null, carLabel: day.cars[t.number]?.label ?? null } : t}
                 sessions={day.sessions.filter((s) => s.transponder === t.number)}
                 classBest={day.leaderboards}
                 date={day.date}
                 setupOf={day.setupOf ?? {}}
                 setups={day.setups ?? {}}
-                versions={(t.carId && day.versions?.[t.carId]) || []}
+                versions={day.versions?.[(day.cars?.[t.number]?.id ?? t.carId) ?? ""] ?? []}
                 models={models}
                 onSetupChanged={loadDay}
                 prepped={day.prepped ?? []}
@@ -206,8 +271,8 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
               />
             ))}
             {day.sessions.length > 0 && <SaveToLogbook kind="practice" date={day.date} />}
-          </>
-        )}
+          </div>
+        ))}
       </div>
 
       {/* Right side */}
@@ -249,11 +314,11 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
         </div>
         {tab === "live" ? (
           <iframe title="LiveRC live timing" src={`https://${trackSlug}.liverc.com/live/scoring/`} className="w-full flex-1 bg-white" />
-        ) : tab === "feedback" && feedbackFor && day ? (
+        ) : tab === "feedback" && feedbackFor && dayOf(feedbackFor.id) ? (
           <FeedbackPanel
             key={feedbackFor.id}
             session={feedbackFor}
-            date={day.date}
+            date={dayOf(feedbackFor.id)!.date}
             onSaved={async () => {
               await loadDay();
               setFeedbackFor(null);
@@ -264,11 +329,11 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
               setTab("laps");
             }}
           />
-        ) : tab === "prep" && prepFor && day ? (
+        ) : tab === "prep" && prepFor && dayOf(prepFor.id) ? (
           <PrepPanel
             key={prepFor.id}
             session={prepFor}
-            date={day.date}
+            date={dayOf(prepFor.id)!.date}
             onSaved={async () => {
               await loadDay();
               setPrepFor(null);
@@ -279,14 +344,14 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
               setTab("laps");
             }}
           />
-        ) : tab === "setup" && draft && day ? (
+        ) : tab === "setup" && draft && dayOf(draft.session.id) ? (
           <SetupDraft
             key={draft.session.id}
             carId={draft.carId}
             session={draft.session}
-            date={day.date}
-            baseSetupId={day.setupOf?.[draft.session.id]?.setupId ?? null}
-            versions={day.versions?.[draft.carId] ?? []}
+            date={dayOf(draft.session.id)!.date}
+            baseSetupId={dayOf(draft.session.id)!.setupOf?.[draft.session.id]?.setupId ?? null}
+            versions={dayOf(draft.session.id)!.versions?.[draft.carId] ?? []}
             onSaved={async () => {
               await loadDay();
               setDraft(null);
@@ -302,7 +367,18 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
         ) : tab === "laps" ? (
           <SessionLaps trackSlug={trackSlug} session={selected} />
         ) : (
-          <Leaderboards boards={day?.leaderboards ?? []} myTx={myTx} />
+          <div className="flex-1 overflow-y-auto">
+            {days.map((d) => (
+              <div key={d.date}>
+                {days.length > 1 && (
+                  <p className="px-4 pt-3 text-xs font-medium text-ink-primary">
+                    {new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
+                  </p>
+                )}
+                <Leaderboards boards={d.leaderboards ?? []} myTx={myTx} />
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>
