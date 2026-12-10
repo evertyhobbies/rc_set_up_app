@@ -103,6 +103,9 @@ export function InsightsPanel({
   }, []);
   useEffect(() => {
     load();
+    // The practice day list can join its picked days here
+    window.addEventListener("insights-reload", load);
+    return () => window.removeEventListener("insights-reload", load);
   }, [load]);
 
   // Join exactly these days (null = back to the event's own days)
