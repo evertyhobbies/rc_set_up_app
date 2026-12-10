@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { CarPicker, type ModelChoice } from "./CarPicker";
+import { useDashboardDays } from "./DashboardDays";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LeaderRow } from "@/app/api/racer/practice/route";
 import { PracticeAnalysis } from "./PracticeAnalysis";
@@ -10,7 +11,7 @@ import { PrepPanel } from "./PrepPanel";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { SaveToLogbook } from "./SaveToLogbook";
 import { lapSeconds } from "@/lib/lapTime";
-import type { PracticeDate, PracticeDetail, PracticeMonth, PracticeSession } from "@/lib/liverc";
+import type { PracticeDetail, PracticeSession } from "@/lib/liverc";
 import type { SessionSetup, SetupRef } from "@/lib/practicePinTypes";
 
 export type Tx = { number: string; classLabel: string | null; carId: string | null; carLabel: string | null };
@@ -41,12 +42,8 @@ const best = (xs: (string | null)[]) =>
  * best-lap leaderboard for the classes you ran that day.
  */
 export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlug: string; txs: Tx[]; models: ModelChoice[] }) {
-  const [month, setMonth] = useState<string | null>(null);
-  const [months, setMonths] = useState<PracticeMonth[]>([]);
-  const [dates, setDates] = useState<PracticeDate[] | null>(null);
-  // Selected practice days (one, or several with "Multiple days"); each day's data loads on its own
-  const [picked, setPicked] = useState<string[]>([]);
-  const [multi, setMulti] = useState(false);
+  // The dashboard's picked days (the Days bar above); each day's data loads on its own
+  const picked = useDashboardDays().days ?? [];
   const [loaded, setLoaded] = useState<Record<string, DayData>>({});
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -56,28 +53,6 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
   const [draft, setDraft] = useState<{ session: PracticeSession; carId: string } | null>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   const today = localToday();
-
-  // Practice days for the month (latest month by default)
-  useEffect(() => {
-    const ac = new AbortController();
-    setDates(null);
-    fetch(`/api/liverc/practice-dates?track=${trackSlug}${month ? `&month=${month}` : ""}`, { signal: ac.signal })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.error) return setError(d.error);
-        setMonths(d.months);
-        setDates(d.dates);
-        if (!month) setMonth(d.month);
-        setPicked((cur) => {
-          if (cur.length) return cur;
-          const first = (d.dates.find((x: PracticeDate) => x.date === today) ?? d.dates[0])?.date;
-          return first ? [first] : [];
-        });
-      })
-      .catch(() => {});
-    return () => ac.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackSlug, month]);
 
   const fetchDay = useCallback(
     async (d: string) => {
@@ -108,11 +83,6 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
     return () => clearInterval(t);
   }, [pickedKey, today, fetchDay]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pickDay = (d: string) => {
-    setSel(null);
-    if (!multi) return setPicked([d]);
-    setPicked((cur) => (cur.includes(d) ? (cur.length > 1 ? cur.filter((x) => x !== d) : cur) : [...cur, d].sort()));
-  };
   const days = picked.map((d) => loaded[d]).filter((d): d is DayData => !!d);
   const allLoaded = days.length === picked.length;
   const date = picked[picked.length - 1] ?? null; // the latest picked day
@@ -133,61 +103,6 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(340px,420px)_1fr]">
       <div className="space-y-3">
-        {/* Day picker */}
-        <div className="rounded-md border border-line bg-surface-1 p-3">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-sm font-medium text-ink-primary">{multi ? "Practice days" : "Practice day"}</span>
-            <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-ink-secondary">
-              <input
-                type="checkbox"
-                checked={multi}
-                onChange={(e) => {
-                  setMulti(e.target.checked);
-                  if (!e.target.checked) setPicked((cur) => cur.slice(-1));
-                }}
-                className="accent-[rgb(var(--accent))]"
-              />
-              Multiple days
-            </label>
-            {months.length > 0 && (
-              <select
-                aria-label="Month"
-                value={month ?? ""}
-                onChange={(e) => {
-                  setMonth(e.target.value);
-                }}
-                className="rounded-md border border-line bg-surface-2 px-2 py-1 text-sm text-ink-primary outline-none focus:border-accent"
-              >
-                {months.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          {!dates && !error && <p className="text-xs text-ink-muted">Loading practice days…</p>}
-          {dates && dates.length === 0 && <p className="text-xs text-ink-muted">No practice this month.</p>}
-          {dates && dates.length > 0 && (
-            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-              {dates.map((d) => (
-                <button
-                  key={d.date}
-                  onClick={() => pickDay(d.date)}
-                  aria-pressed={picked.includes(d.date)}
-                  className={`rounded-md border px-2.5 py-1 text-left text-xs transition-colors ${
-                    picked.includes(d.date) ? "border-accent bg-accent/10 text-ink-primary" : "border-line text-ink-secondary hover:border-accent/40"
-                  }`}
-                >
-                  {d.label.replace(/,\s*\d{4}$/, "")}
-                  {d.date === today && <span className="ml-1 text-accent">today</span>}
-                  <span className="ml-1 text-ink-muted">· {d.sessions}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
         {error && <div className="rounded-md border border-red-900/60 bg-red-950/30 p-3 text-sm text-red-300">{error}</div>}
         {picked.length > 0 && !allLoaded && !error && <p className="text-sm text-ink-muted">Loading sessions…</p>}
 
@@ -197,18 +112,6 @@ export function PracticeDashboard({ trackSlug, txs: allTxs, models }: { trackSlu
               {days.length} days · {days.reduce((a, d) => a + d.sessions.length, 0)} of your sessions
             </span>
             <span className="flex gap-3">
-              <button
-                onClick={async () => {
-                  // Join these days in the insights panel above
-                  await fetch("/api/racer/insights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days: picked }) });
-                  window.dispatchEvent(new Event("insights-reload"));
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-                className="text-accent hover:underline"
-                title="Show these days in the insights panel"
-              >
-                Join in insights ↑
-              </button>
               <button onClick={loadDay} className="hover:text-accent">
                 Refresh ↻
               </button>
