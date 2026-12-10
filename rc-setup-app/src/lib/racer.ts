@@ -22,6 +22,8 @@ export async function getRacerSettings(): Promise<RacerSettings> {
       turnaroundSec: 90,
       alertMin: 10,
       tireSauceMin: null,
+      joinFrom: null,
+      joinTo: null,
       updatedAt: new Date(0),
     }
   );

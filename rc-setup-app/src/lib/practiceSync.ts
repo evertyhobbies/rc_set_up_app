@@ -9,7 +9,7 @@ function finalDate(date: string) {
   return date < new Date(Date.now() - 36 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
-async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
+export async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
   let i = 0;
   await Promise.all(
     Array.from({ length: Math.min(n, items.length) }, async () => {
@@ -81,6 +81,7 @@ export async function syncStep(slug: string, txs: string[], monthsBack: number, 
     : [];
   const needs = days.filter((d) => {
     if (!d.scannedAt) return true;
+    if (d.classField == null && d.sessions > 0) return true; // scanned before class fields were kept
     if (d.scannedTx !== txKey && !want.every((t) => d.scannedTx.split(",").includes(t))) return true;
     if (!d.complete) return Date.now() - d.scannedAt.getTime() > 2 * 60 * 1000;
     return false;
@@ -95,6 +96,18 @@ export async function syncStep(slug: string, txs: string[], monthsBack: number, 
       const cur = classBest[s.className];
       if (!cur || lapSeconds(s.fast) < lapSeconds(cur.fast)) classBest[s.className] = { fast: s.fast, driver: s.driver };
     }
+    // Every driver's best fast and average lap per class (for comparing with the field)
+    const field: Record<string, Record<string, { driver: string; fast: string | null; avg: string | null; runs: number }>> = {};
+    for (const s of list) {
+      if (!s.className || !s.driver) continue;
+      const k = s.driver.toUpperCase();
+      const byDriver = (field[s.className] ??= {});
+      const cur = (byDriver[k] ??= { driver: s.driver, fast: null, avg: null, runs: 0 });
+      cur.runs++;
+      if (s.fast && (!cur.fast || lapSeconds(s.fast) < lapSeconds(cur.fast))) cur.fast = s.fast;
+      if (s.avg && (!cur.avg || lapSeconds(s.avg) < lapSeconds(cur.avg))) cur.avg = s.avg;
+    }
+    const classField = Object.fromEntries(Object.entries(field).map(([c, m]) => [c, Object.values(m)]));
     for (const s of list.filter((x) => want.includes(x.transponder))) {
       const row = {
         trackSlug: slug,
@@ -114,7 +127,7 @@ export async function syncStep(slug: string, txs: string[], monthsBack: number, 
     }
     await db
       .update(practiceDays)
-      .set({ scannedAt: new Date(), complete: finalDate(d.date), classBest, scannedTx: txKey, sessions: list.length })
+      .set({ scannedAt: new Date(), complete: finalDate(d.date), classBest, classField, scannedTx: txKey, sessions: list.length })
       .where(and(eq(practiceDays.trackSlug, slug), eq(practiceDays.date, d.date)));
   });
 

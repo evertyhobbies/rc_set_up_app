@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { PageHeader, btnGhost, btnPrimary } from "@/components/PageHeader";
+import { PageHeader, btnPrimary } from "@/components/PageHeader";
 import { PracticeDashboard } from "@/components/racer/PracticeDashboard";
 import { RaceDashboard } from "@/components/racer/RaceDashboard";
 import { getRacerSettings, listBrands, listTransponders } from "@/lib/racer";
 import { EventDialog } from "@/components/racer/EventDialog";
 import { CarFilter } from "@/components/racer/CarFilter";
+import { InsightsPanel } from "@/components/racer/InsightsPanel";
 import { carChoices } from "@/lib/garage";
 import { currentUserId } from "@/lib/currentUser";
 import { carsOnDate } from "@/lib/transponderCars";
@@ -43,6 +44,8 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl bg-surface-0 px-5 py-8">
+      <div className="mb-5 grid items-start gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <div>
       <PageHeader
         title="Racer Dashboard"
         sub={
@@ -53,11 +56,11 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
               settings={{ trackSlug: s.trackSlug, trackName: s.trackName, eventId: s.eventId, eventName: s.eventName, eventDate: s.eventDate }}
               txs={txs.map((t) => ({ id: t.id, number: t.number, classLabel: t.classLabel, carId: t.garageCarId, active: t.active, brand: t.brandId ? (brandName.get(t.brandId) ?? null) : null }))}
               models={models}
+              timer={{ turnaroundSec: s.turnaroundSec, alertMin: s.alertMin, tireSauceMin: s.tireSauceMin }}
             />
           </>
         }
         back="/"
-        right={<Link href="/racer/settings" className={btnGhost}>Settings</Link>}
       />
 
       <div className="mb-3 inline-flex rounded-md border border-line bg-surface-1 p-1" role="tablist" aria-label="Data source">
@@ -80,6 +83,16 @@ export default async function RacerPage({ searchParams }: { searchParams: Promis
       </div>
 
       <CarFilter txs={allTx} mode={mode} only={only} />
+        </div>
+        {s.trackSlug && allTx.length > 0 && (
+          <InsightsPanel
+            key={`${s.trackSlug}:${s.eventId ?? ""}:${allTx.map((t) => t.number).join(",")}`}
+            txs={allTx.map((t) => ({ number: t.number, classLabel: t.classLabel, carLabel: t.carLabel }))}
+            only={only}
+            eventName={s.eventName}
+          />
+        )}
+      </div>
 
       {mode === "practice" ? (
         s.trackSlug && active.length ? (

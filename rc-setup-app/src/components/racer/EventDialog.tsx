@@ -3,14 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TimingSettings } from "./TimingSettings";
+import { TimerSettings } from "./TimerSettings";
 
-type Props = React.ComponentProps<typeof TimingSettings> & { label?: string };
+type Props = React.ComponentProps<typeof TimingSettings> & {
+  label?: string;
+  timer: React.ComponentProps<typeof TimerSettings>["initial"];
+};
 
 /**
  * "Change event" on the Racer Dashboard: the Timing settings (track, event, transponders) in a pop-up,
  * so the event can be switched without leaving the dashboard. Each choice saves as it's made.
  */
-export function EventDialog({ label = "Change event", ...timing }: Props) {
+export function EventDialog({ label = "Change event", timer, ...timing }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
@@ -47,7 +51,7 @@ export function EventDialog({ label = "Change event", ...timing }: Props) {
           <div className="max-h-[85vh] overflow-y-auto p-4 sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-medium">Track & event</h2>
+                <h2 className="text-base font-medium">Track, event and timer</h2>
                 <p className="text-xs text-ink-muted">
                   Pick the LiveRC track and race, then tick the transponders you&apos;re running. Changes save as you go.
                 </p>
@@ -61,6 +65,8 @@ export function EventDialog({ label = "Change event", ...timing }: Props) {
               </button>
             </div>
             <TimingSettings {...timing} />
+            <h3 className="mb-2 mt-5 text-sm font-medium">Race timer</h3>
+            <TimerSettings initial={timer} />
           </div>
         )}
       </dialog>

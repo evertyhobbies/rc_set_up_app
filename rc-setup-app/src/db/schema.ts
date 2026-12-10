@@ -320,6 +320,9 @@ export const racerSettings = pgTable("racer_settings", {
   turnaroundSec: integer("turnaround_sec").notNull().default(90),
   alertMin: integer("alert_min").notNull().default(10),
   tireSauceMin: integer("tire_sauce_min"),
+  // Dashboard insights: days joined into one view (YYYY-MM-DD); null = the event's day
+  joinFrom: text("join_from"),
+  joinTo: text("join_to"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
@@ -376,6 +379,8 @@ export const practiceDays = pgTable(
     // Fastest lap per class that day: { "Stock Touring Car (25.5)": { fast: "7.291", driver: "…" } }
     classBest: jsonb("class_best").notNull().default({}),
     scannedTx: text("scanned_tx").notNull().default(""), // sorted, comma-joined transponders the scan looked for
+    // Each class's drivers that day: { "Stock Touring Car (25.5)": [{ driver, fast, avg, runs }] } (null = not scanned for it yet)
+    classField: jsonb("class_field"),
   },
   (t) => [primaryKey({ columns: [t.trackSlug, t.date], name: "practice_days_pk" })],
 );

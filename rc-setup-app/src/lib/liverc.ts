@@ -311,6 +311,42 @@ export function parseRaceResult(html: string): { rows: ResultRow[]; entrants: nu
   return { rows, entrants: rows.length };
 }
 
+/** Every driver's lap stats in a race result (LiveRC's racerLaps script): what "View Laps" shows. */
+export type RacerStat = {
+  driver: string;
+  fast: string | null;
+  avg: string | null;
+  top5: string | null;
+  top3: string | null; // best 3 consecutive (total)
+  consistency: string | null; // "97.107"
+  laps: number;
+};
+
+export function parseRacerLaps(html: string): RacerStat[] {
+  const out: RacerStat[] = [];
+  const chunks = html.split(/racerLaps\[\d+\]\s*=\s*\{/).slice(1);
+  for (const chunk of chunks) {
+    const lapsAt = chunk.search(/'laps'\s*:/);
+    const head = lapsAt >= 0 ? chunk.slice(0, lapsAt) : chunk.slice(0, 2000);
+    const body = lapsAt >= 0 ? chunk.slice(lapsAt).split(/<\/script>/)[0] : "";
+    const val = (k: string) => {
+      const v = head.match(new RegExp(`'${k}'\\s*:\\s*'([^']*)'`))?.[1]?.trim();
+      return v && v !== "0" ? v : null;
+    };
+    const driver = val("driverName");
+    if (!driver) continue;
+    const laps = [...body.matchAll(/'lapNum'\s*:\s*'(\d+)'/g)].filter((x) => x[1] !== "0").length;
+    out.push({ driver, fast: val("fastLap"), avg: val("avgLap"), top5: val("avgTop5"), top3: val("top3Consecutive"), consistency: val("consistency"), laps });
+  }
+  return out;
+}
+
+/** A finished race's per-driver lap stats (cached: results don't change). */
+export async function fetchRaceStats(slug: string, id: string) {
+  if (!isSlug(slug) || !/^\d+$/.test(id)) throw new Error("Bad race result");
+  return parseRacerLaps(await get(`https://${slug}.liverc.com/results/?p=view_race_result&id=${id}`, 600));
+}
+
 export async function fetchRaceResult(slug: string, id: string) {
   if (!isSlug(slug) || !/^\d+$/.test(id)) throw new Error("Bad race result");
   // Finished results don't change, so these can be cached for a while
