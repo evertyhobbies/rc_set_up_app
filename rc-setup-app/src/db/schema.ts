@@ -435,7 +435,8 @@ export const practicePins = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// My Parts: a racer's own motors, speed controllers, tires, tire sauce and bodies
+// Old My Parts table, folded into catalog_parts by migration 0035 (racers' entries are owner_id rows there).
+// No longer read; kept until it's safe to drop.
 export const parts = pgTable("parts", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id")

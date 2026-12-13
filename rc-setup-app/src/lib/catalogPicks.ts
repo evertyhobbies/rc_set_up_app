@@ -1,5 +1,5 @@
-// Setup pickers fed from the parts catalog (plus anything in My Parts), so a setup can name a shock oil,
-// spring, diff fluid, tire, sauce or body without adding it to My Parts first. Shared by server and client.
+// Setup pickers fed from the parts catalog (everyone's entries + the racer's own), so a setup can name a
+// shock oil, spring, diff fluid, tire, sauce, body, motor or ESC without typing it. Shared by server and client.
 
 /** `photo`: the catalog part's reference photo, when it has one. */
 export type PickOption = { value: string; label: string; photo?: string };

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { parts, practicePreps, practiceSessions } from "@/db/schema";
+import { practicePreps, practiceSessions } from "@/db/schema";
+import { listCatalogParts } from "@/lib/partsCatalog";
 import { currentUserId } from "@/lib/currentUser";
 import { readRun, ensureSessionRow } from "@/lib/practicePins";
 import { normalizePrep } from "@/lib/prep";
@@ -14,7 +15,7 @@ const str = (v: unknown, n = 80) => (typeof v === "string" ? v.slice(0, n) : nul
 
 /**
  * GET /api/racer/practice/prep?session=&tx=&at= — this run's tire prep (or null), the prep of your latest
- * earlier run on the same transponder to start from, and your tires and tire sauces from My Parts.
+ * earlier run on the same transponder to start from, and the tires and tire sauces in the parts catalog.
  */
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
@@ -50,22 +51,18 @@ export async function GET(req: NextRequest) {
     return p;
   };
 
-  const [[own], prev, myParts] = await Promise.all([
+  const [[own], prev, catalog] = await Promise.all([
     db.select().from(practicePreps).where(and(eq(practicePreps.userId, userId), eq(practicePreps.sessionId, session))),
     previous(),
-    db
-      .select({ id: parts.id, category: parts.category, brand: parts.brand, name: parts.name, details: parts.details, qty: parts.qty })
-      .from(parts)
-      .where(and(eq(parts.userId, userId), inArray(parts.category, ["tires", "sauce"]), eq(parts.retired, false)))
-      .orderBy(asc(parts.brand), asc(parts.name)),
+    listCatalogParts(userId),
   ]);
-  const label = (p: (typeof myParts)[number]) => {
+  const label = (p: (typeof catalog)[number]) => {
     const details = (p.details ?? {}) as Record<string, string>;
     const d = (partKind(p.category)?.fields ?? []).filter((f) => !f.multiline).map((f) => details[f.key]).filter(Boolean);
     return [[p.brand, p.name].filter(Boolean).join(" "), ...d].join(" · ");
   };
   const list = (c: string) =>
-    myParts
+    catalog
       .filter((p) => p.category === c)
       .map((p) => ({ id: p.id, label: label(p), usage: ((p.details ?? {}) as Record<string, string>).usage || null }));
   return NextResponse.json({

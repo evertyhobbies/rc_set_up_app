@@ -3,13 +3,13 @@ import type { GearingConfig } from "./gearing";
 import type { PickOption } from "./catalogPicks";
 
 export type BlockKey = "electronics" | "tires" | "body";
-/** part: picked from My Parts (any text allowed); carDefault: shown when blank, from the garage car */
+/** part: picked from the parts catalog (any text allowed); carDefault: shown when blank, from the garage car */
 export type BlockField = {
   key: string;
   label: string;
   unit: string | null;
   kind: "number" | "text" | "part";
-  part?: string; // My Parts category
+  part?: string; // parts catalog category
   carDefault?: "motor" | "esc" | "body";
   box?: RegExp; // guess for a PDF sheet box
 };
@@ -66,7 +66,7 @@ export const BLOCKS: Record<
   },
   tires: {
     label: "Tires",
-    hint: "Front and rear tire, insert, diameters and sauce, picked from My Parts.",
+    hint: "Front and rear tire, insert, diameters and sauce, picked from the parts catalog.",
     fields: [
       {
         key: "front_tire",
@@ -198,7 +198,7 @@ export type SummaryExtras = {
   blocks: BlocksConfig;
   /** Values switched off within shown blocks */
   off: BlocksOff;
-  /** Suggestions by part category (catalog + My Parts) for the part pickers and matching sheet boxes */
+  /** Suggestions by part category (the parts catalog) for the part pickers and matching sheet boxes */
   picks: Record<string, PickOption[]>;
   /** The garage car's motor, ESC and body, shown when a setup leaves them blank */
   carDefaults: Partial<Record<"motor" | "esc" | "body", string>>;

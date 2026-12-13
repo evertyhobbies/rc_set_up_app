@@ -412,7 +412,7 @@ function PartPhoto({
   );
 }
 
-/** Add or edit one catalog part (same fields as My Parts, minus quantity and car). */
+/** Add or edit one catalog part (fields per category from lib/partKinds). */
 function PartFields({
   kind,
   initial,

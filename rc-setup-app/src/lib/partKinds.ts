@@ -1,6 +1,6 @@
 import { diffCst, shockCst, shockWt } from "./fluidTables";
 
-/** My Parts categories and the extra fields each one keeps (stored in parts.details). */
+/** Parts catalog categories and the extra fields each one keeps (stored in catalog_parts.details). */
 export type PartField = {
   key: string;
   label: string;
