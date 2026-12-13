@@ -81,8 +81,8 @@ export const carModels = pgTable("car_models", {
   // A racer's own chassis suggested for the shared catalog, waiting for an admin; the admin's note if declined
   submittedAt: timestamp("submitted_at"),
   reviewNote: text("review_note"),
-  // The Summary drawing from the library (null = borrow the family's, else the standard chassis)
-  drawingId: uuid("drawing_id").references((): AnyPgColumn => summaryDrawings.id, { onDelete: "set null" }),
+  // car_models.drawing_id (migration 0039: the Summary drawing from the library) is read and written with raw SQL
+  // in lib/drawing and drawingActions, so pages that load a chassis don't depend on that migration having run
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
