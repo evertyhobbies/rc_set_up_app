@@ -70,6 +70,11 @@ export default async function CarPage({
       picked={!!car.templateId}
       chassisHasSheet={!!chassisSheet.sheetName}
       defaultName={`${model.manufacturer} ${model.name} setup sheet`}
+      chassisFiles={files
+        .filter((f) => f.kind === "setup_sheet" && f.pathname)
+        .map((f) => ({ id: f.id, title: f.title, filename: f.filename ?? "setup-sheet.pdf" }))}
+      editsChassis={canEdit}
+      sharedChassis={model.ownerId === null}
     />
   );
 
