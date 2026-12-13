@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { visibleFiles } from "@/lib/fileVisibility";
 import { notFound } from "next/navigation";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { carModels, modelFiles } from "@/db/schema";
 import { getGarageCar } from "@/lib/garage";
@@ -47,8 +48,8 @@ export default async function CarPage({
       .where(
         and(
           eq(modelFiles.carModelId, model.id),
-          // Approved files, plus pending ones you added (admins see all)
-          or(eq(modelFiles.status, "approved"), eq(modelFiles.submittedBy, me.id), sql`${me.role === "admin"}`),
+          // Everyone's files, your own, and (admins) ones suggested for everyone
+          visibleFiles(me.id, me.role === "admin"),
         ),
       )
       .orderBy(desc(modelFiles.createdAt)),
@@ -251,8 +252,9 @@ export default async function CarPage({
             size: f.size,
             url: f.url,
             hasFile: !!f.pathname,
-            pending: f.status === "pending",
+            status: f.status,
             mine: f.submittedBy === me.id,
+            note: f.reviewNote,
             createdAt: f.createdAt.toISOString(),
           }))}
         />

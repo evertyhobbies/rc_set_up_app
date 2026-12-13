@@ -46,9 +46,14 @@ export default async function AdminPage() {
             FROM garage_cars g JOIN car_models m ON m.id = g.chassis_model_id
            WHERE g.user_id = ${me.id} AND m.owner_id IS NULL
            GROUP BY m.id ORDER BY m.manufacturer, m.name`);
-  // Racers' files waiting for an admin
+  // Racers' chassis and documents suggested for everyone, waiting for an admin
   const [{ n: waiting }] =
-    me.role === "admin" ? await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM model_files WHERE status = 'pending'`) : [{ n: 0 }];
+    me.role === "admin"
+      ? await rows<{ n: number }>(sql`
+          SELECT ((SELECT count(*) FROM model_files f JOIN car_models m ON m.id = f.car_model_id
+                    WHERE f.status = 'pending' AND m.owner_id IS NULL)
+                + (SELECT count(*) FROM car_models WHERE owner_id IS NOT NULL AND submitted_at IS NOT NULL))::int AS n`)
+      : [{ n: 0 }];
   // Racers' parts suggested for everyone's list
   const [{ n: partRequests }] =
     me.role === "admin"
@@ -72,8 +77,8 @@ export default async function AdminPage() {
         }
       />
       {waiting > 0 && (
-        <Link href="/files" className="mb-6 block rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn hover:border-warn">
-          {waiting} file{waiting === 1 ? "" : "s"} from racers waiting for your review →
+        <Link href="/admin/chassis-requests" className="mb-6 block rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn hover:border-warn">
+          {waiting} chassis or document{waiting === 1 ? "" : "s"} suggested for the shared catalog →
         </Link>
       )}
       {partRequests > 0 && (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { visibleFiles } from "@/lib/fileVisibility";
 import { db } from "@/db";
 import { carModels, modelFiles, summarySlots } from "@/db/schema";
 import { rows, isUuid } from "@/lib/rows";
@@ -60,7 +61,11 @@ export default async function AdminModelPage({
       SELECT DISTINCT ON (pdf_field) pdf_field, label, kind FROM sheet_widgets
        WHERE template_id = ${template.id} ORDER BY pdf_field, page_index, y, x`),
     db.select().from(summarySlots).where(eq(summarySlots.templateId, template.id)).orderBy(summarySlots.sortOrder),
-    db.select().from(modelFiles).where(eq(modelFiles.carModelId, model.id)).orderBy(desc(modelFiles.createdAt)),
+    db
+      .select()
+      .from(modelFiles)
+      .where(and(eq(modelFiles.carModelId, model.id), visibleFiles(me.id, me.role === "admin")))
+      .orderBy(desc(modelFiles.createdAt)),
     getDrawing(model.id),
   ]);
   const hasSheet = !!template.sheetName && boxes.length > 0;
@@ -209,7 +214,7 @@ export default async function AdminModelPage({
         <p className="mb-3 mt-1 text-sm text-ink-secondary">Manual, parts list, exploded view and anything else for this model/year.</p>
         <FileManager
           carModelId={model.id}
-          files={files.map((f) => ({ id: f.id, kind: f.kind, title: f.title, filename: f.filename, size: f.size, url: f.url, hasFile: !!f.pathname, pending: f.status === "pending", createdAt: f.createdAt.toISOString() }))}
+          files={files.map((f) => ({ id: f.id, kind: f.kind, title: f.title, filename: f.filename, size: f.size, url: f.url, hasFile: !!f.pathname, status: f.status, mine: f.submittedBy === me.id, note: f.reviewNote, createdAt: f.createdAt.toISOString() }))}
         />
       </section>
       </>)}

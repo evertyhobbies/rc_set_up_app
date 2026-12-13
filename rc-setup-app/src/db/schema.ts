@@ -78,6 +78,9 @@ export const carModels = pgTable("car_models", {
   downloadsUrl: text("downloads_url"),
   // NULL = system catalog; set = a racer's private addition
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
+  // A racer's own chassis suggested for the shared catalog, waiting for an admin; the admin's note if declined
+  submittedAt: timestamp("submitted_at"),
+  reviewNote: text("review_note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -295,8 +298,11 @@ export const modelFiles = pgTable("model_files", {
   filename: text("filename"), // null for a link-only entry
   pathname: text("pathname"), // Blob pathname; null for a link-only entry
   url: text("url"), // a link to the file or the maker's page (with or without an upload)
-  status: text("status").notNull().default("approved"), // "pending" = a racer's submission waiting for an admin
+  // approved = everyone who sees the chassis; private = only the racer who added it (submittedBy);
+  // pending = that racer suggested it for everyone and it waits for an admin
+  status: text("status").notNull().default("approved"),
   submittedBy: uuid("submitted_by"), // the racer who added it (null = added by an admin/owner)
+  reviewNote: text("review_note"), // the admin's note when they declined it
   contentType: text("content_type"),
   size: integer("size"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

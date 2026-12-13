@@ -15,8 +15,9 @@ type FileRow = {
   size: number | null;
   url?: string | null;
   hasFile?: boolean;
-  pending?: boolean; // a racer's submission waiting for an admin
-  mine?: boolean; // the current racer submitted it
+  status?: string; // approved | private (only the racer who added it) | pending (suggested for everyone)
+  mine?: boolean; // the current racer added it
+  note?: string | null; // the admin's note when they declined it
   createdAt: string;
 };
 
@@ -25,7 +26,8 @@ const mb = (n: number | null) => (n ? `${(n / 1024 / 1024).toFixed(1)} MB` : "")
 /** Upload and list a model/year's reference files (private Vercel Blob), each with an optional link — or a link alone. */
 /**
  * mode "manage": the model's editors (admins on shared chassis) — change anything, approve submissions.
- * mode "submit": any racer on a shared chassis — adds go to an admin for review; they can change only their own pending ones.
+ * mode "submit": any racer on a shared chassis — what they add is theirs only until they suggest it for everyone;
+ * an admin then approves or declines it. They can change their own until it's approved.
  */
 export function FileManager({
   carModelId,
@@ -48,6 +50,8 @@ export function FileManager({
   const [link, setLink] = useState("");
   const [editingLink, setEditingLink] = useState<string | null>(null);
   const [linkDraft, setLinkDraft] = useState("");
+  const [declining, setDeclining] = useState<string | null>(null);
+  const [note, setNote] = useState("");
 
   async function send() {
     if (!file && !link.trim()) return;
@@ -115,14 +119,17 @@ export function FileManager({
     router.refresh();
   }
 
-  async function approve(id: string) {
+  /** suggest / withdraw (the racer who added it), approve / decline (admin) */
+  async function review(id: string, body: Record<string, unknown>) {
     setError(null);
     const res = await fetch(`/api/files/${id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ approve: true }),
+      body: JSON.stringify(body),
     });
-    if (!res.ok) return setError((await res.json().catch(() => ({}))).error ?? "Couldn't approve it");
+    if (!res.ok) return setError((await res.json().catch(() => ({}))).error ?? "That didn't save");
+    setDeclining(null);
+    setNote("");
     router.refresh();
   }
 
@@ -138,7 +145,10 @@ export function FileManager({
       {files.length > 0 ? (
         <ul className="divide-y divide-line/60 rounded-md border border-line">
           {files.map((f) => {
-            const canChange = !readOnly && (mode === "manage" || (f.pending && f.mine));
+            const pending = f.status === "pending";
+            const own = f.status === "private";
+            const canChange = !readOnly && (f.mine ? f.status !== "approved" : mode === "manage" && !own);
+            const reviewer = pending && mode === "manage" && !f.mine && !readOnly;
             return (
             <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
               <span className="w-24 shrink-0 font-mono text-[10px] uppercase text-ink-muted">{FILE_KINDS[f.kind] ?? f.kind}</span>
@@ -151,9 +161,14 @@ export function FileManager({
                 {f.title}
                 {f.hasFile === false && " ↗"}
               </a>
-              {f.pending && (
+              {own && f.mine && (
+                <span className="rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-muted" title="Only you see it">
+                  Only you
+                </span>
+              )}
+              {pending && (
                 <span className="rounded bg-warn/15 px-1.5 py-0.5 text-[10px] text-warn" title="An admin reviews it before everyone sees it">
-                  {f.mine ? "Waiting for review" : "Pending review"}
+                  {f.mine ? "Suggested · waiting for review" : "Suggested for everyone"}
                 </span>
               )}
               <span className="font-mono text-[11px] text-ink-muted">{mb(f.size)}</span>
@@ -163,10 +178,43 @@ export function FileManager({
                 </a>
               )}
               {f.hasFile !== false && <a href={`/api/files/${f.id}?download=1`} className="text-xs text-accent">Download</a>}
-              {f.pending && mode === "manage" && !readOnly && (
-                <button onClick={() => approve(f.id)} className="text-xs font-medium text-accent hover:underline">
-                  Approve
+              {own && f.mine && !readOnly && (
+                <button onClick={() => review(f.id, { suggest: true })} className="text-xs font-medium text-accent hover:underline">
+                  Suggest for everyone
                 </button>
+              )}
+              {pending && f.mine && !readOnly && (
+                <button onClick={() => review(f.id, { withdraw: true })} className="text-xs text-ink-muted hover:text-accent">
+                  Withdraw
+                </button>
+              )}
+              {reviewer && (
+                <>
+                  <button onClick={() => review(f.id, { approve: true })} className="text-xs font-medium text-accent hover:underline">
+                    Approve for everyone
+                  </button>
+                  <button onClick={() => setDeclining(f.id)} className="text-xs text-ink-muted hover:text-red-300">
+                    Decline…
+                  </button>
+                </>
+              )}
+              {declining === f.id && (
+                <span className="flex w-full items-center gap-2 sm:pl-[108px]">
+                  <input
+                    className={`${input} flex-1 py-1 text-xs`}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && review(f.id, { decline: true, note })}
+                    placeholder="Why (the racer sees this; it stays in their list)"
+                    aria-label={`Why decline ${f.title}`}
+                    autoFocus
+                  />
+                  <button onClick={() => review(f.id, { decline: true, note })} className="text-xs text-red-300">Decline</button>
+                  <button onClick={() => setDeclining(null)} className="text-xs text-ink-muted">Cancel</button>
+                </span>
+              )}
+              {own && f.mine && f.note && (
+                <span className="w-full text-[11px] text-ink-muted sm:pl-[108px]">Not added to everyone&apos;s list: {f.note}</span>
               )}
               {canChange && editingLink !== f.id && (
                 <button
@@ -199,7 +247,7 @@ export function FileManager({
                   <span className="text-xs text-ink-muted">Removing…</span>
                 ) : (
                   <button onClick={() => remove(f.id)} className="text-xs text-ink-muted hover:text-red-300">
-                    {f.pending && mode === "manage" && !f.mine ? "Reject" : "Remove"}
+                    Remove
                   </button>
                 ))}
             </li>
@@ -212,8 +260,8 @@ export function FileManager({
 
       {!readOnly && mode === "submit" && (
         <p className="text-xs text-ink-muted">
-          Add the manual, parts list, setup sheet or a link. An admin reviews it before everyone sees it; until then only you
-          see it.
+          Add the manual, exploded view, blank setup sheet or a link. It&apos;s yours only; use Suggest for everyone on one to
+          send it to the admin for everyone&apos;s list.
         </p>
       )}
       {!readOnly && (
@@ -233,9 +281,7 @@ export function FileManager({
               ? file
                 ? `${progress}%`
                 : "Saving…"
-              : mode === "submit"
-                ? "Submit for review"
-                : file || !link.trim()
+              : file || !link.trim()
                   ? "Upload"
                   : "Save link"}
           </button>
