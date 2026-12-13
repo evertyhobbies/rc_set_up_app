@@ -14,6 +14,10 @@ import { GarageTxPicker, type GarageTx } from "./GarageTxPicker";
 import type { Brand } from "./admin/TransponderAdmin";
 
 
+/** Links that open a document or the maker's site: blue text, so they read as links beside the page buttons. */
+const linkBtn =
+  "rounded-md border border-line px-3 py-1.5 text-sm text-accent hover:border-accent/50 hover:underline";
+
 /** Short names for the card's direct document links. */
 const DOC_LABEL: Record<string, string> = {
   manual: "Manual",
@@ -354,7 +358,7 @@ export function GarageCards({
                       href={`/api/files/${d.id}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40"
+                      className={linkBtn}
                     >
                       {DOC_LABEL[d.kind] ?? d.kind} ↗
                     </a>
@@ -364,7 +368,7 @@ export function GarageCards({
                       href={c.downloadsUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40"
+                      className={linkBtn}
                     >
                       {c.manufacturer} downloads ↗
                     </a>
