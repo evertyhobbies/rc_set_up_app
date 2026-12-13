@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { resizeImage, type ResizedImage } from "@/lib/resizeImage";
 import { PhotoCropper } from "./PhotoCropper";
-import { photoFor, type PickOption } from "@/lib/catalogPicks";
+import type { CatalogChoice } from "@/lib/catalogPicks";
+import { CatalogPartPicker } from "./CatalogPartPicker";
 import {
   createGarageCar,
   deleteGarageCar,
@@ -20,7 +21,6 @@ export type ChassisChoice = {
   type: string;
   scale: string | null;
 };
-export type PartChoice = { id: string; label: string };
 export type EditableCar = CarInput & {
   id: string;
   versions: number;
@@ -38,9 +38,9 @@ export function GarageCarEditor({
 }: {
   car: EditableCar | null; // null = new car
   chassis: ChassisChoice[];
-  motors: PartChoice[];
-  escs: PartChoice[];
-  bodies?: PickOption[]; // catalog bodies to pick from, some with a photo
+  motors: CatalogChoice[]; // from the parts catalog: everyone's + the racer's own
+  escs: CatalogChoice[];
+  bodies?: CatalogChoice[]; // some with a photo
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -51,10 +51,22 @@ export function GarageCarEditor({
       body: "",
       notes: "",
       chassisModelId: "",
-      motorPartId: null,
-      escPartId: null,
+      motorId: null,
+      escId: null,
     },
   );
+  // The catalog lists, plus anything added from this form
+  const [lists, setLists] = useState({ motors, escs, bodies });
+  const added = (k: keyof typeof lists) => (c: CatalogChoice) =>
+    setLists((l) => ({ ...l, [k]: [...l[k], c] }));
+  // The body is kept as text; one typed before bodies came from the catalog still shows as a choice
+  const bodyText = f.body.trim().toLowerCase();
+  const bodyMatch = bodyText ? lists.bodies.find((b) => b.text.toLowerCase() === bodyText) : undefined;
+  const bodyChoices =
+    bodyText && !bodyMatch
+      ? [...lists.bodies, { id: "typed", text: f.body.trim(), label: f.body.trim(), mine: true }]
+      : lists.bodies;
+  const bodyId = bodyMatch?.id ?? (bodyText ? "typed" : null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // undefined = unchanged, null = remove, else the new crop (and the new full photo, when one was picked)
@@ -80,7 +92,7 @@ export function GarageCarEditor({
       : null;
   const [pending, start] = useTransition();
   const locked = !!car && car.versions > 0;
-  const set = (patch: Partial<CarInput>) => setF({ ...f, ...patch });
+  const set = (patch: Partial<CarInput>) => setF((x) => ({ ...x, ...patch }));
 
   const byMfr = new Map<string, ChassisChoice[]>();
   for (const c of chassis)
@@ -278,70 +290,49 @@ export function GarageCarEditor({
         )}
       </div>
 
-      <label className={label}>
+      <div className={label}>
         Body
-        <input
-          className={`${input} mt-0.5`}
-          value={f.body}
-          onChange={(e) => set({ body: e.target.value })}
-          placeholder="Pick from the catalog or type, e.g. Porsche 911 GT3 R"
-          aria-label="Body"
-          list="garage-bodies"
+        <CatalogPartPicker
+          category="bodies"
+          label="Body"
+          choices={bodyChoices}
+          value={bodyId}
+          onChange={(c) => set({ body: c?.text ?? "" })}
+          onAdded={added("bodies")}
         />
-        <datalist id="garage-bodies">
-          {bodies.map((o, i) => (
-            <option key={i} value={o.value} label={o.label}>
-              {o.label}
-            </option>
-          ))}
-        </datalist>
-        {photoFor(bodies, f.body) && (
+        {bodyMatch?.photo && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={photoFor(bodies, f.body)}
+            src={bodyMatch.photo}
             alt={`${f.body} photo`}
             className="mt-1.5 aspect-[4/3] w-40 rounded-md border border-line object-cover"
           />
         )}
-      </label>
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className={label}>
+        <div className={label}>
           Motor
-          <select
-            className={`${input} mt-0.5`}
-            value={f.motorPartId ?? ""}
-            onChange={(e) => set({ motorPartId: e.target.value || null })}
-            aria-label="Motor"
-          >
-            <option value="">
-              {motors.length ? "None" : "None in My Parts yet"}
-            </option>
-            {motors.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={label}>
+          <CatalogPartPicker
+            category="motors"
+            label="Motor"
+            choices={lists.motors}
+            value={f.motorId}
+            onChange={(c) => set({ motorId: c?.id ?? null })}
+            onAdded={added("motors")}
+          />
+        </div>
+        <div className={label}>
           ESC
-          <select
-            className={`${input} mt-0.5`}
-            value={f.escPartId ?? ""}
-            onChange={(e) => set({ escPartId: e.target.value || null })}
-            aria-label="ESC"
-          >
-            <option value="">
-              {escs.length ? "None" : "None in My Parts yet"}
-            </option>
-            {escs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <CatalogPartPicker
+            category="escs"
+            label="ESC"
+            choices={lists.escs}
+            value={f.escId}
+            onChange={(c) => set({ escId: c?.id ?? null })}
+            onAdded={added("escs")}
+          />
+        </div>
       </div>
 
       <label className={label}>

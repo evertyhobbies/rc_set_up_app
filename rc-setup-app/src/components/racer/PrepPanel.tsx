@@ -80,7 +80,7 @@ export function PrepPanel({
         onChange={(e) => onChange(options.find((o) => o.id === e.target.value) ?? null)}
       >
         <option value="">—</option>
-        {value && !options.some((o) => o.id === value.id) && <option value={value.id}>{value.label} (no longer in My Parts)</option>}
+        {value && !options.some((o) => o.id === value.id) && <option value={value.id}>{value.label} (no longer in the catalog)</option>}
         {options.map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
@@ -263,8 +263,8 @@ function NoParts({ what, tab }: { what: string; tab: string }) {
   return (
     <p className="mt-2 text-xs text-ink-muted">
       Add your {what} in{" "}
-      <Link href={`/admin/parts?tab=${tab}`} className="text-accent">
-        App Setup → My Parts
+      <Link href={`/admin/parts-catalog?cat=${tab}`} className="text-accent">
+        App Setup → Parts catalog
       </Link>{" "}
       to pick them here.
     </p>
