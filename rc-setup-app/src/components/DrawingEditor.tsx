@@ -83,9 +83,14 @@ function processImage(img: HTMLImageElement, crop: Rect, style: Style, cutoff: n
   return { url, width: tw, height: th };
 }
 
-export function DrawingEditor({ carModelId, drawing }: { carModelId: string; drawing: Drawing | null }) {
+/**
+ * One drawing in the Summary drawing library (App Setup → Summary drawings): upload or replace it, clean it up and
+ * mark the axles. With no `drawing` it adds a new one, asking for a name.
+ */
+export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing: Drawing | null; startOpen?: boolean; onClose?: () => void }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
+  const [name, setName] = useState(drawing?.name ?? "");
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [crop, setCrop] = useState<Rect>(FULL);
   const [style, setStyle] = useState<Style>("line");
@@ -150,12 +155,17 @@ export function DrawingEditor({ carModelId, drawing }: { carModelId: string; dra
     setError(null);
     try {
       const body = processed
-        ? { image: processed.url, width: processed.width, height: processed.height, style, frontAxle: axles.front, rearAxle: axles.rear }
-        : { style: drawing?.style ?? "line", frontAxle: axles.front, rearAxle: axles.rear };
-      const res = await fetch(`/api/models/${carModelId}/drawing`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        ? { name, image: processed.url, width: processed.width, height: processed.height, style, frontAxle: axles.front, rearAxle: axles.rear }
+        : { name, style: drawing?.style ?? "line", frontAxle: axles.front, rearAxle: axles.rear };
+      const res = await fetch(drawing ? `/api/drawings/${drawing.id}` : "/api/drawings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't save the drawing");
       setOpen(false);
       reset();
+      onClose?.();
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -165,9 +175,10 @@ export function DrawingEditor({ carModelId, drawing }: { carModelId: string; dra
   };
 
   const remove = async () => {
-    if (!confirm("Remove this drawing? The Summary goes back to the standard chassis.")) return;
+    if (!drawing) return;
+    if (!confirm(`Delete "${drawing.name}" from the library? Chassis using it go back to their family's drawing or the standard chassis.`)) return;
     setBusy(true);
-    await fetch(`/api/models/${carModelId}/drawing`, { method: "DELETE" });
+    await fetch(`/api/drawings/${drawing.id}`, { method: "DELETE" });
     setBusy(false);
     router.refresh();
   };
@@ -192,8 +203,8 @@ export function DrawingEditor({ carModelId, drawing }: { carModelId: string; dra
         <div className="flex flex-col gap-2">
           <p className="max-w-sm text-sm text-ink-secondary">
             {drawing
-              ? "This drawing is used on the Summary for this model."
-              : "Upload a top-down drawing of this car (a screenshot of the setup sheet works). The background is removed for you."}
+              ? drawing.name
+              : "Upload a top-down drawing of a car (a screenshot of the setup sheet works). The background is removed for you."}
           </p>
           <div className="flex flex-wrap gap-2">
             <button className={btnPrimary} onClick={() => fileRef.current?.click()}>
@@ -260,12 +271,26 @@ export function DrawingEditor({ carModelId, drawing }: { carModelId: string; dra
           </div>
         </div>
       </div>
+      <label className="block max-w-sm text-xs text-ink-secondary">
+        Name
+        <input
+          className="mt-0.5 w-full rounded-md border border-line bg-surface-0 px-3 py-2 text-sm text-ink-primary"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Xray X4 touring car"
+        />
+      </label>
+      {!img && !drawing && (
+        <button className={btnPrimary} onClick={() => fileRef.current?.click()}>
+          Choose a picture
+        </button>
+      )}
       {error && <p className="text-sm text-red-300">{error}</p>}
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-        <button className={btnPrimary} onClick={save} disabled={busy || (!!img && !processed)}>
+        <button className={btnPrimary} onClick={save} disabled={busy || !name.trim() || (!drawing && !processed) || (!!img && !processed)}>
           {busy ? "Saving…" : "Save drawing"}
         </button>
-        <button className={btnGhost} onClick={() => (setOpen(false), reset())}>Cancel</button>
+        <button className={btnGhost} onClick={() => (setOpen(false), reset(), onClose?.())}>Cancel</button>
       </div>
     </div>
   );

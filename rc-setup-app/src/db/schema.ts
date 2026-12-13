@@ -81,6 +81,8 @@ export const carModels = pgTable("car_models", {
   // A racer's own chassis suggested for the shared catalog, waiting for an admin; the admin's note if declined
   submittedAt: timestamp("submitted_at"),
   reviewNote: text("review_note"),
+  // The Summary drawing from the library (null = borrow the family's, else the standard chassis)
+  drawingId: uuid("drawing_id").references((): AnyPgColumn => summaryDrawings.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -462,6 +464,23 @@ export const parts = pgTable("parts", {
 });
 
 // A model's own top-down drawing for the Summary view (background already removed in the browser)
+// Summary drawings the admin maintains (App Setup → Summary drawings); a chassis picks one with carModels.drawingId
+export const summaryDrawings = pgTable("summary_drawings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  image: text("image").notNull(), // base64
+  contentType: text("content_type").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  style: text("style").notNull().default("line"), // line (themed outline) | original (colours kept)
+  frontAxle: real("front_axle").notNull().default(0.23), // 0–1 down the image
+  rearAxle: real("rear_axle").notNull().default(0.8),
+  sourceModelId: uuid("source_model_id").unique(), // the chassis it was first uploaded to (migration 0039)
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Old one-drawing-per-chassis store, copied into summaryDrawings by migration 0039; no longer read
 export const modelDrawings = pgTable("model_drawings", {
   carModelId: uuid("car_model_id")
     .primaryKey()

@@ -15,8 +15,8 @@ import { SaveVersionForm } from "@/components/SaveVersionForm";
 import { ImportFilledSheet } from "@/components/ImportFilledSheet";
 import { canEditModel, canSeeModel, currentUser } from "@/lib/currentUser";
 import { FileManager } from "@/components/FileManager";
-import { DrawingEditor } from "@/components/DrawingEditor";
-import { getDrawing } from "@/lib/drawing";
+import { ModelDrawingPicker } from "@/components/ModelDrawingPicker";
+import { getDrawing, listDrawings } from "@/lib/drawing";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +78,7 @@ export default async function CarPage({
     />
   );
 
+  const drawingLibrary = await listDrawings();
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-8">
       <PageHeader
@@ -178,7 +179,7 @@ export default async function CarPage({
               <h2 className="mb-3 font-mono text-[11px] uppercase tracking-wider text-ink-muted">
                 Summary drawing
               </h2>
-              <DrawingEditor carModelId={model.id} drawing={drawing} />
+              <ModelDrawingPicker carModelId={model.id} current={drawing} library={drawingLibrary} admin={me.role === "admin"} />
             </section>
           )}
 
