@@ -1,4 +1,5 @@
 import "server-only";
+import { brandAndNameSql } from "@/lib/partLabelSql";
 import { sql } from "drizzle-orm";
 import { PICK_CATEGORIES, pickOptions, type PickOption } from "./catalogPicks";
 import { parseGearing } from "./gearing";
@@ -27,7 +28,7 @@ export async function loadExtras(
           esc: string | null;
           body: string | null;
         }>(sql`
-          SELECT trim(coalesce(pm.brand, '') || ' ' || pm.name) AS motor, trim(coalesce(pe.brand, '') || ' ' || pe.name) AS esc, g.body
+          SELECT ${brandAndNameSql("pm")} AS motor, ${brandAndNameSql("pe")} AS esc, g.body
             FROM garage_cars g
             LEFT JOIN catalog_parts pm ON pm.id = g.motor_catalog_id
             LEFT JOIN catalog_parts pe ON pe.id = g.esc_catalog_id

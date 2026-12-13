@@ -1,3 +1,4 @@
+import { brandAndName } from "./partNames";
 // Setup pickers fed from the parts catalog (everyone's entries + the racer's own), so a setup can name a
 // shock oil, spring, diff fluid, tire, sauce, body, motor or ESC without typing it. Shared by server and client.
 
@@ -50,15 +51,15 @@ export function pickOption(category: string, p: PartLike): PickOption | null {
       if (!d.rate) return null;
       return {
         value: d.rate.replace(/\s*=\s*/, "").replace(/\s+/g, ""),
-        label: `${brand} ${p.name}${d.type ? ` (${d.type.toLowerCase()})` : ""}${no}`,
+        label: `${brandAndName(brand, p.name)}${d.type ? ` (${d.type.toLowerCase()})` : ""}${no}`,
       };
     case "motors":
     case "escs": {
-      const value = `${brand} ${p.name}`.trim();
+      const value = brandAndName(brand, p.name);
       return { value, label: [d.wind, d.type, d.partNo].filter(Boolean).join(" · ") || brand };
     }
     default: {
-      const value = `${brand} ${p.name}`.trim();
+      const value = brandAndName(brand, p.name);
       return {
         value,
         label:
@@ -136,7 +137,7 @@ export function catalogChoice(p: {
   photoV?: number | null;
 }): CatalogChoice {
   const d = p.details ?? {};
-  const text = `${p.brand ?? ""} ${p.name}`.trim();
+  const text = brandAndName(p.brand, p.name);
   const extra = d.wind || d.amps || d.thickness || d.partNo;
   return {
     id: p.id,
