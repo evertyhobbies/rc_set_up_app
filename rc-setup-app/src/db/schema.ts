@@ -629,6 +629,9 @@ export const catalogParts = pgTable("catalog_parts", {
   notes: text("notes"),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
   sortOrder: integer("sort_order").notNull().default(0),
+  // A racer's own part suggested for everyone's list, waiting for an admin; and the admin's note if declined
+  submittedAt: timestamp("submitted_at"),
+  reviewNote: text("review_note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

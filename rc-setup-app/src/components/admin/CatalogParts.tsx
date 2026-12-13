@@ -10,6 +10,10 @@ import {
   type ImportResult,
 } from "@/app/admin/catalog/partsActions";
 import {
+  requestCatalogPart,
+  withdrawCatalogPartRequest,
+} from "@/app/admin/parts-catalog/requestActions";
+import {
   aiPrompt,
   parseCatalogCsv,
   templateCsv,
@@ -27,6 +31,8 @@ export type CatalogItem = CatalogPartInput & {
   system: boolean;
   canEdit: boolean;
   photoV?: number | null;
+  submittedAt?: string | null; // suggested for everyone's list, waiting for an admin
+  reviewNote?: string | null; // the admin's note when they declined it
 };
 
 const field = input;
@@ -136,7 +142,7 @@ export function CatalogParts({
         <p className="mt-2 text-xs text-ink-muted">
           {isAdmin
             ? "Everyone's setups can pick it."
-            : "Only you see parts you add here."}
+            : "Only you see parts you add here. Use Suggest for everyone on one to ask for it to join everyone's list."}
         </p>
       </div>
 
@@ -172,6 +178,7 @@ export function CatalogParts({
                   key={p.id}
                   p={p}
                   kind={kind}
+                  canSuggest={!isAdmin}
                   onSaved={() => router.refresh()}
                 />
               ))}
@@ -186,12 +193,15 @@ export function CatalogParts({
 function Row({
   p,
   kind,
+  canSuggest,
   onSaved,
 }: {
   p: CatalogItem;
   kind: PartKind;
+  canSuggest: boolean; // a racer's own part can be suggested for everyone's list
   onSaved: () => void;
 }) {
+  const [merged, setMerged] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -227,6 +237,11 @@ function Row({
                     yours
                   </span>
                 )}
+                {!p.system && p.submittedAt && (
+                  <span className="ml-1.5 rounded border border-warn/40 px-1 font-mono text-[10px] text-warn">
+                    suggested · waiting for review
+                  </span>
+                )}
               </div>
               {chips.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1">
@@ -257,6 +272,25 @@ function Row({
           </div>
           {p.canEdit && (
             <div className="flex items-center gap-3 text-xs">
+              {canSuggest && !p.system && (
+                <button
+                  className="text-accent hover:underline disabled:opacity-40"
+                  disabled={pending}
+                  onClick={() =>
+                    start(async () => {
+                      setError(null);
+                      const r = p.submittedAt
+                        ? await withdrawCatalogPartRequest(p.id)
+                        : await requestCatalogPart(p.id);
+                      if (r.error) return setError(r.error);
+                      if (r.mergedInto) setMerged(r.mergedInto);
+                      onSaved();
+                    })
+                  }
+                >
+                  {p.submittedAt ? "Withdraw suggestion" : "Suggest for everyone"}
+                </button>
+              )}
               <button
                 className="text-ink-secondary hover:text-accent"
                 onClick={() => setEditing(true)}
@@ -289,6 +323,14 @@ function Row({
             </div>
           )}
         </div>
+      )}
+      {!p.system && !p.submittedAt && p.reviewNote && (
+        <p className="mt-1 text-xs text-ink-muted">Not added to everyone&apos;s list: {p.reviewNote}</p>
+      )}
+      {merged && (
+        <p className="mt-1 text-xs text-ink-secondary">
+          Already in everyone&apos;s list as {merged}, so yours now uses that one.
+        </p>
       )}
       {error && <p className="mt-1 text-sm text-red-300">{error}</p>}
     </li>
