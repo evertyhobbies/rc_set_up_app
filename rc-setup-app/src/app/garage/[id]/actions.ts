@@ -5,11 +5,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { garageCars, setupTemplates, setups, setupValues } from "@/db/schema";
-import { canSeeModel, currentUser, currentUserId } from "@/lib/currentUser";
+import { canEditModel, canSeeModel, currentUser, currentUserId } from "@/lib/currentUser";
 import { isUuid } from "@/lib/rows";
 import { getGarageCar } from "@/lib/garage";
 import { copyValues, ensureMaster, saveVersion } from "@/lib/modelSetups";
-import { layoutForChassis, templateForCar } from "@/lib/templates";
+import { layoutForChassis, templateForCar, templateForModel } from "@/lib/templates";
 import { carryValues } from "@/lib/layouts";
 
 export async function saveVersionAction(
@@ -98,4 +98,23 @@ export async function ownSheetFor(garageCarId: string) {
     .returning();
   await db.update(garageCars).set({ templateId: t.id }).where(and(eq(garageCars.id, car.id), eq(garageCars.userId, me.id)));
   return t.id;
+}
+
+/**
+ * The chassis's own sheet, for importing a setup sheet PDF from its files (you edit the chassis: admin on a shared
+ * one, or it's yours). This car goes back to the chassis's layout so it uses the new sheet.
+ */
+export async function chassisSheetFor(garageCarId: string) {
+  const me = await currentUser();
+  const car = await getGarageCar(garageCarId);
+  if (!car) throw new Error("That car isn't in your garage");
+  if (!(await canEditModel(car.chassisId))) throw new Error("Only the chassis's editor can set its sheet");
+  const template = await templateForModel(car.chassisId);
+  if (car.templateId) {
+    const before = await templateForCar(car, me.id);
+    await db.update(garageCars).set({ templateId: null }).where(and(eq(garageCars.id, car.id), eq(garageCars.userId, me.id)));
+    const chassis = await layoutForChassis(car.chassisId, me.id);
+    await carryValues(me.id, [car.id], before.id, chassis.id);
+  }
+  return template.id;
 }

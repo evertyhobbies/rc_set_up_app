@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseSetupPdf, type ParsedSheet } from "@/lib/pdfImport";
 import { btnPrimary, input } from "./PageHeader";
@@ -12,7 +12,10 @@ export function SheetImporter({
   defaultName,
   setups,
   doneHref,
+  source,
 }: {
+  /** Start from a PDF already stored with the chassis (its files) instead of one picked from the computer */
+  source?: { url: string; filename: string };
   templateId?: string;
   /** Makes the template to import into when there isn't one yet (a racer's own sheet) */
   prepare?: () => Promise<string>;
@@ -29,6 +32,31 @@ export function SheetImporter({
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!source) return;
+    let gone = false;
+    (async () => {
+      setBusy(true);
+      setStatus("Opening the setup sheet…");
+      try {
+        const res = await fetch(source.url);
+        if (!res.ok) throw new Error("couldn't open the file");
+        const blob = await res.blob();
+        if (!gone) await choose(new File([blob], source.filename, { type: "application/pdf" }));
+      } catch (e) {
+        if (!gone) {
+          setError(`Couldn't open ${source.filename}: ${(e as Error).message}`);
+          setStatus(null);
+          setBusy(false);
+        }
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source?.url]);
 
   async function choose(f?: File) {
     if (!f) return;

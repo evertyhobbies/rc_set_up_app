@@ -2,11 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ownSheetFor, setCarSheet } from "@/app/garage/[id]/actions";
+import { chassisSheetFor, ownSheetFor, setCarSheet } from "@/app/garage/[id]/actions";
 import { SheetImporter } from "./SheetImporter";
 import { btnPrimary, input } from "./PageHeader";
 
 export type SheetChoice = { id: string; label: string; group: string };
+/** A setup sheet PDF uploaded to this chassis's files */
+export type ChassisSheetFile = { id: string; title: string; filename: string };
 
 /**
  * Which setup sheet a garage car uses: a sheet from App Setup, or the racer's own editable PDF
@@ -22,7 +24,14 @@ export function CarSheet({
   picked,
   chassisHasSheet,
   defaultName,
+  chassisFiles = [],
+  editsChassis = false,
+  sharedChassis = false,
 }: {
+  chassisFiles?: ChassisSheetFile[];
+  /** You edit the chassis: a sheet from its files becomes the chassis's own sheet, not just yours */
+  editsChassis?: boolean;
+  sharedChassis?: boolean;
   garageCarId: string;
   masterId: string;
   choices: SheetChoice[];
@@ -35,7 +44,11 @@ export function CarSheet({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(!current);
-  const [tab, setTab] = useState<"pick" | "upload">(choices.length ? "pick" : "upload");
+  const [tab, setTab] = useState<"files" | "pick" | "upload">(
+    chassisFiles.length ? "files" : choices.length ? "pick" : "upload",
+  );
+  const [fileId, setFileId] = useState(chassisFiles[0]?.id ?? "");
+  const file = chassisFiles.find((f) => f.id === fileId);
   const [choice, setChoice] = useState(choices[0]?.id ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -78,10 +91,18 @@ export function CarSheet({
     <div className="space-y-3">
       {!current && (
         <p className="text-sm text-ink-secondary">
-          This car needs a setup sheet. Use one that&apos;s been set up in App Setup, or upload your own editable PDF.
+          This car needs a setup sheet.{" "}
+          {chassisFiles.length
+            ? "This chassis has a setup sheet in its files, so that's the default. Or use one from App Setup, or upload your own editable PDF."
+            : "Use one that's been set up in App Setup, or upload your own editable PDF."}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-1">
+        {chassisFiles.length > 0 && (
+          <button onClick={() => setTab("files")} className={tabCls(tab === "files")}>
+            This chassis&apos;s sheet
+          </button>
+        )}
         <button onClick={() => setTab("pick")} className={tabCls(tab === "pick")}>
           Sheet from App Setup
         </button>
@@ -94,6 +115,36 @@ export function CarSheet({
           </button>
         )}
       </div>
+
+      {tab === "files" && file && (
+        <div className="space-y-2">
+          {chassisFiles.length > 1 && (
+            <select className={input} value={fileId} onChange={(e) => setFileId(e.target.value)} aria-label="Setup sheet file">
+              {chassisFiles.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.title}
+                </option>
+              ))}
+            </select>
+          )}
+          <p className="text-xs text-ink-muted">
+            {editsChassis
+              ? sharedChassis
+                ? `From this chassis's files: "${file.title}". It becomes this chassis's setup sheet, so every car on it (everyone's) uses it.`
+                : `From this chassis's files: "${file.title}". It becomes this chassis's setup sheet for all your cars on it.`
+              : `From this chassis's files: "${file.title}". It becomes your own sheet for this car.`}{" "}
+            Use the editable (fillable) version; values already filled in can go into this car&apos;s Master.
+          </p>
+          <SheetImporter
+            key={file.id}
+            source={{ url: `/api/files/${file.id}`, filename: file.filename }}
+            prepare={() => (editsChassis ? chassisSheetFor(garageCarId) : ownSheetFor(garageCarId))}
+            defaultName={defaultName}
+            setups={[{ id: masterId, name: "Master" }]}
+            doneHref={`/garage/${garageCarId}`}
+          />
+        </div>
+      )}
 
       {tab === "pick" &&
         (choices.length ? (
