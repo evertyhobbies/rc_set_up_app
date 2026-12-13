@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { get, del } from "@vercel/blob";
 import { db } from "@/db";
-import { modelFiles } from "@/db/schema";
+import { carModels, modelFiles } from "@/db/schema";
 import { canEditModel, canSeeModel, currentUser } from "@/lib/currentUser";
 import { isUuid } from "@/lib/rows";
 import { cleanLink } from "@/lib/fileLinks";
@@ -11,18 +11,25 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 type FileRow = typeof modelFiles.$inferSelect;
 
-/** Who may see a file: anyone who sees the model once approved; a pending one only its submitter and admins. */
+/** Who may see a file: everyone who sees the chassis once approved; otherwise the racer who added it, and admins
+ *  once it's suggested for everyone. */
 async function canSee(file: FileRow) {
+  const me = await currentUser();
+  // An admin reviewing a racer's suggested chassis sees the documents on it
+  if (me.role === "admin") {
+    const [m] = await db.select({ submittedAt: carModels.submittedAt }).from(carModels).where(eq(carModels.id, file.carModelId));
+    if (m?.submittedAt) return true;
+  }
   if (!(await canSeeModel(file.carModelId))) return false;
   if (file.status === "approved") return true;
-  const me = await currentUser();
-  return me.role === "admin" || file.submittedBy === me.id;
+  return file.submittedBy === me.id || (file.status === "pending" && me.role === "admin");
 }
-/** Who may change or remove it: the model's editors, or its submitter while it's still pending. */
+/** Who may change or remove it: the chassis's editors (not a racer's private file), or the racer who added it
+ *  until it's approved. */
 async function canChange(file: FileRow) {
-  if (await canEditModel(file.carModelId)) return true;
   const me = await currentUser();
-  return file.status === "pending" && file.submittedBy === me.id;
+  if (file.status !== "approved" && file.submittedBy === me.id) return true;
+  return file.status !== "private" && (await canEditModel(file.carModelId));
 }
 
 /** Stream a private file from Blob. ?download=1 saves instead of opening inline. */
@@ -79,15 +86,38 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   return NextResponse.json({ ok: true, url });
 }
 
-/** POST { approve: true } — an admin approves a racer's submission so everyone sees it. (Reject = DELETE.) */
+/**
+ * POST — a document's review:
+ *   { suggest: true }  the racer who added it asks for it to join everyone's list
+ *   { withdraw: true } …and takes that back while it waits
+ *   { approve: true }  an admin approves it, so everyone who sees the chassis sees it
+ *   { decline: true, note } an admin declines it: it stays the racer's own, with the note
+ */
 export async function POST(req: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUuid(id)) return NextResponse.json({ error: "Bad id" }, { status: 400 });
   const [file] = await db.select().from(modelFiles).where(eq(modelFiles.id, id));
   if (!file) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (!(await canEditModel(file.carModelId))) return NextResponse.json({ error: "Only an admin can approve" }, { status: 403 });
-  const b = (await req.json().catch(() => ({}))) as { approve?: unknown };
-  if (b.approve !== true) return NextResponse.json({ error: "Nothing to do" }, { status: 400 });
-  await db.update(modelFiles).set({ status: "approved" }).where(eq(modelFiles.id, id));
-  return NextResponse.json({ ok: true });
+  const me = await currentUser();
+  const b = (await req.json().catch(() => ({}))) as { approve?: unknown; decline?: unknown; suggest?: unknown; withdraw?: unknown; note?: unknown };
+  const set = async (v: Partial<FileRow>) => {
+    await db.update(modelFiles).set(v).where(eq(modelFiles.id, id));
+    return NextResponse.json({ ok: true });
+  };
+
+  if (b.suggest === true || b.withdraw === true) {
+    if (file.submittedBy !== me.id) return NextResponse.json({ error: "Only the racer who added it can do that" }, { status: 403 });
+    if (b.suggest === true && file.status === "private") return set({ status: "pending", reviewNote: null });
+    if (b.withdraw === true && file.status === "pending") return set({ status: "private" });
+    return NextResponse.json({ error: "Nothing to do" }, { status: 400 });
+  }
+  if (b.approve === true || b.decline === true) {
+    if (me.role !== "admin" || !(await canEditModel(file.carModelId)))
+      return NextResponse.json({ error: "Only an admin can review it" }, { status: 403 });
+    if (file.status !== "pending") return NextResponse.json({ error: "It's no longer waiting for review" }, { status: 400 });
+    if (b.approve === true) return set({ status: "approved", reviewNote: null });
+    const note = String(b.note ?? "").trim().slice(0, 300) || "Not added to everyone's list.";
+    return set({ status: "private", reviewNote: note });
+  }
+  return NextResponse.json({ error: "Nothing to do" }, { status: 400 });
 }

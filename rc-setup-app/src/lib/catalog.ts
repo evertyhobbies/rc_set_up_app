@@ -91,6 +91,8 @@ export type CatalogModel = {
   cars: number; // garage cars built on it (all racers)
   setups: number;
   files: number;
+  submittedAt: string | null; // a racer's own chassis suggested for the shared catalog
+  reviewNote: string | null; // the admin's note when they declined it
 };
 
 export async function listModels(me?: CurrentUser): Promise<CatalogModel[]> {
@@ -107,8 +109,10 @@ export async function listModels(me?: CurrentUser): Promise<CatalogModel[]> {
     cars: number;
     setups: number;
     files: number;
+    submitted_at: Date | null;
+    review_note: string | null;
   }>(sql`
-    SELECT m.id, m.manufacturer, m.name, m.car_class, m.scale, m.downloads_url, m.owner_id,
+    SELECT m.id, m.manufacturer, m.name, m.car_class, m.scale, m.downloads_url, m.owner_id, m.submitted_at, m.review_note,
            EXISTS (SELECT 1 FROM setup_templates t WHERE t.car_model_id = m.id AND (t.sheet_name IS NOT NULL OR t.custom) AND t.owner_id IS NULL) AS has_sheet,
            (SELECT count(*)::int FROM garage_cars g WHERE g.chassis_model_id = m.id) AS cars,
            (SELECT count(*)::int FROM setups s WHERE s.car_model_id = m.id)
@@ -130,5 +134,7 @@ export async function listModels(me?: CurrentUser): Promise<CatalogModel[]> {
     cars: x.cars,
     setups: x.setups,
     files: x.files,
+    submittedAt: x.submitted_at ? new Date(x.submitted_at).toISOString() : null,
+    reviewNote: x.review_note,
   }));
 }

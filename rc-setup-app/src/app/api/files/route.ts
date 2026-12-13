@@ -14,8 +14,8 @@ export async function POST(req: NextRequest) {
   if (!isUuid(b.carModelId)) return NextResponse.json({ error: "Bad model" }, { status: 400 });
   const access = await fileAccess(b.carModelId);
   if (!access) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
-  // A racer's addition to a shared chassis waits for an admin
-  const pending = access === "submit";
+  // A racer's addition to a shared chassis is theirs only until they suggest it for everyone
+  const own = access === "submit";
   const me = await currentUser();
   const hasFile = b.pathname != null && b.pathname !== "";
   if (hasFile && (typeof b.pathname !== "string" || !b.pathname.startsWith(`models/${b.carModelId}/`)))
@@ -33,8 +33,8 @@ export async function POST(req: NextRequest) {
       pathname: hasFile ? b.pathname : null,
       contentType: hasFile ? (b.contentType ?? null) : null,
       size: hasFile && Number.isFinite(b.size) ? b.size : null,
-      status: pending ? "pending" : "approved",
-      submittedBy: pending ? me.id : null,
+      status: own ? "private" : "approved",
+      submittedBy: own ? me.id : null,
       url,
     })
     .returning();

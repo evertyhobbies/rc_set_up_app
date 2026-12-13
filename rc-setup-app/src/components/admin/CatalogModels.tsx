@@ -1,5 +1,6 @@
 "use client";
 
+import { requestChassis, withdrawChassisRequest } from "@/app/admin/catalog/chassisRequestActions";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import {
@@ -294,9 +295,27 @@ function ModelRow({
                 yours
               </span>
             )}
+            {!m.system && m.submittedAt && (
+              <span className="ml-1.5 rounded border border-warn/40 px-1 py-0.5 font-mono text-[10px] text-warn">
+                suggested · waiting for review
+              </span>
+            )}
+            {!m.system && !m.submittedAt && m.reviewNote && (
+              <div className="mt-0.5 text-xs text-ink-muted">Not added to the shared catalog: {m.reviewNote}</div>
+            )}
           </div>
           {m.canEdit && (
             <div className="flex items-center gap-3 text-xs">
+              {!m.system && (
+                <button
+                  className="text-accent hover:underline disabled:opacity-40"
+                  disabled={pending}
+                  title="Ask the admin to add this chassis, its setup sheet and the documents they pick to the shared catalog"
+                  onClick={() => run(() => (m.submittedAt ? withdrawChassisRequest(m.id) : requestChassis(m.id)))}
+                >
+                  {m.submittedAt ? "Withdraw suggestion" : "Suggest for everyone"}
+                </button>
+              )}
               <button
                 className="text-ink-secondary hover:text-accent"
                 onClick={() => setEditing(true)}

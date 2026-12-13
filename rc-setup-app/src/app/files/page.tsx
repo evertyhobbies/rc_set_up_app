@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { sql } from "drizzle-orm";
 import { rows } from "@/lib/rows";
+import { visibleFiles } from "@/lib/fileVisibility";
 import { PageHeader } from "@/components/PageHeader";
 import { currentUser } from "@/lib/currentUser";
 import { FileManager } from "@/components/FileManager";
@@ -17,6 +18,7 @@ type Row = {
   has_file: boolean;
   status: string;
   mine: boolean;
+  review_note: string | null;
   created_at: Date;
   model_id: string;
 };
@@ -31,8 +33,8 @@ type ModelRow = {
 
 /**
  * Every model/year's reference files: manuals, parts lists, exploded views, setup sheets.
- * Every chassis in your garage shows (even empty). On shared chassis any racer can add files and links;
- * they wait for an admin's approval before everyone sees them.
+ * Every chassis in your garage shows (even empty). On shared chassis any racer can add files and links: they're
+ * theirs only until they suggest one for everyone and an admin approves it.
  */
 export default async function FilesPage() {
   const me = await currentUser();
@@ -40,11 +42,11 @@ export default async function FilesPage() {
   const admin = me.role === "admin";
   // Approved files, plus pending ones you added (admins see every pending one)
   const files = await rows<Row>(sql`
-    SELECT f.id, f.kind, f.title, f.filename, f.size, f.url, f.pathname IS NOT NULL AS has_file, f.status,
+    SELECT f.id, f.kind, f.title, f.filename, f.size, f.url, f.pathname IS NOT NULL AS has_file, f.status, f.review_note,
            (f.submitted_by = ${userId}) AS mine, f.created_at, f.car_model_id AS model_id
       FROM model_files f JOIN car_models m ON m.id = f.car_model_id
      WHERE (m.owner_id IS NULL OR m.owner_id = ${userId})
-       AND (f.status = 'approved' OR f.submitted_by = ${userId} OR ${admin})
+       AND ${visibleFiles(userId, admin, "f")}
      ORDER BY f.status DESC, f.kind, f.title`);
   const withFiles = [...new Set(files.map((f) => f.model_id))];
   const models = await rows<ModelRow>(sql`
@@ -65,7 +67,8 @@ export default async function FilesPage() {
       <PageHeader title="Files" sub="Manuals, parts lists, exploded views and setup sheets" back="/" />
       {waiting > 0 && (
         <p className="mb-4 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn">
-          {waiting} file{waiting === 1 ? "" : "s"} from racers waiting for your review. Approve or reject them below.
+          {waiting} file{waiting === 1 ? "" : "s"} suggested for everyone, waiting for your review. Approve or decline them below,
+          or on <Link href="/admin/chassis-requests" className="underline">Chassis &amp; document requests</Link>.
         </p>
       )}
       {models.length === 0 && (
@@ -121,8 +124,9 @@ export default async function FilesPage() {
                   size: f.size,
                   url: f.url,
                   hasFile: f.has_file,
-                  pending: f.status === "pending",
+                  status: f.status,
                   mine: f.mine,
+                  note: f.review_note,
                   createdAt: new Date(f.created_at).toISOString(),
                 }))}
               />
