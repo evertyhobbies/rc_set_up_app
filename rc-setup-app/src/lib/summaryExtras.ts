@@ -1,4 +1,5 @@
 import "server-only";
+import { remapToTemplate, summaryDonor } from "./summaryFamily";
 import { brandAndNameSql } from "@/lib/partLabelSql";
 import { sql } from "drizzle-orm";
 import { PICK_CATEGORIES, pickOptions, type PickOption } from "./catalogPicks";
@@ -16,10 +17,20 @@ import {
  * for part pickers and matching sheet boxes: the parts catalog (everyone's entries + the racer's own).
  */
 export async function loadExtras(
-  template: { gearing: unknown; blocks: unknown },
+  template: { id?: string; gearing: unknown; blocks: unknown },
   userId: string,
   garageCarId: string | null,
 ): Promise<SummaryExtras> {
+  // No layout of its own: the family's (newest model year), with its boxes matched to this sheet by key
+  if (template.id) {
+    const donor = await summaryDonor({ id: template.id, gearing: template.gearing, blocks: template.blocks });
+    if (donor)
+      template = {
+        id: template.id,
+        gearing: await remapToTemplate(donor.gearing, donor.id, template.id),
+        blocks: await remapToTemplate(donor.blocks, donor.id, template.id),
+      };
+  }
   const [catalog, car] = await Promise.all([
     catalogByCategory(userId),
     garageCarId

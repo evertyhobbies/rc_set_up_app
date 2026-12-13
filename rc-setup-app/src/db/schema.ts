@@ -653,3 +653,17 @@ export const catalogPartPhotos = pgTable("catalog_part_photos", {
   height: integer("height").notNull(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// What a racer hides on the Summary, per chassis family ("xray|x4": every X4 year shares it). Keys: lib/summaryPrefs
+export const summaryPrefs = pgTable(
+  "summary_prefs",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    family: text("family").notNull(),
+    hidden: jsonb("hidden").notNull().default([]),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.family] })],
+);

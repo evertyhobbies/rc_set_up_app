@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   carModels,
@@ -9,7 +9,7 @@ import {
   sheetWidgets,
   setupValues,
 } from "@/db/schema";
-import { isUuid } from "@/lib/rows";
+import { isUuid, rows } from "@/lib/rows";
 import { currentUserId } from "@/lib/currentUser";
 import { templateForCar } from "@/lib/templates";
 import { getSetupData } from "@/lib/getSetupData";
@@ -17,7 +17,11 @@ import { summaryItems } from "@/lib/summaryData";
 import { valueKey, type SheetValues } from "@/lib/sheetValues";
 import { PageHeader } from "@/components/PageHeader";
 import { SheetView, type SheetWidget } from "@/components/SheetView";
-import { SummaryView } from "@/components/SummaryView";
+import { SummaryView, type SummaryItem } from "@/components/SummaryView";
+import { SummaryChooser, type ChooserGroup } from "@/components/SummaryChooser";
+import { summaryDonor, familyKey } from "@/lib/summaryFamily";
+import { boxKeyOf, fieldKeyOf, hideExtras, valueKeyOf } from "@/lib/summaryPrefs";
+import { ZONE_LABEL } from "@/lib/summarySlots";
 import { getDrawing } from "@/lib/drawing";
 import { AllFields } from "@/components/AllFields";
 import { VersionActions } from "@/components/VersionActions";
@@ -28,7 +32,7 @@ import { loadCustomAreas, setupValueMap } from "@/lib/customSheet";
 import { listVersions } from "@/lib/modelSetups";
 import { getGarageCar } from "@/lib/garage";
 import { loadExtras } from "@/lib/summaryExtras";
-import { hasExtras, type SummaryExtras } from "@/lib/summaryBlocks";
+import { BLOCK_KEYS, BLOCKS, hasExtras, type SummaryExtras } from "@/lib/summaryBlocks";
 import { SummaryExtrasView, WithExtras } from "@/components/SummaryBlocks";
 import { PickLists } from "@/components/PickLists";
 
@@ -68,7 +72,12 @@ export default async function ModelSetupPage({
   const chassisId = model.id;
 
   const template = await templateForCar(car);
-  const extras = await loadExtras(template, userId, car.id);
+  const allExtras = await loadExtras(template, userId, car.id);
+  // The racer's Summary choices, shared by every year of this model (e.g. all X4s)
+  const family = familyKey(model.manufacturer, model.name);
+  const hiddenList = await summaryHidden(userId, family);
+  const hidden = new Set(hiddenList);
+  const extras = hideExtras(allExtras, hidden);
   const view: View = template.custom
     ? "summary"
     : sp.view === "fields"
@@ -164,17 +173,33 @@ export default async function ModelSetupPage({
           .
         </p>
       ) : view === "summary" ? (
-        <WithExtras
-          main={
-            <SummaryView
-              items={await summaryItems(template.id)}
-              values={initial}
-              adminHref={`/admin/models/${chassisId}`}
-              drawing={await getDrawing(chassisId)}
-            />
-          }
-          side={hasExtras(extras) ? <SummaryExtrasView extras={extras} values={initial} editable={setup.isMaster} setupId={setupId} path={path} /> : null}
-        />
+        await (async () => {
+          const items = await summaryItems(template.id);
+          const donor = await summaryDonor(template);
+          return (
+            <>
+              <SummaryChooser
+                family={family}
+                familyLabel={`${model.manufacturer} ${model.name.replace(/\s*(?:'|’)?\d{2}(?:\d{2})?\s*$/, "").trim() || model.name}`}
+                groups={chooserGroups(items, allExtras)}
+                hidden={hiddenList}
+                path={path}
+                borrowedFrom={donor?.label ?? null}
+              />
+              <WithExtras
+                main={
+                  <SummaryView
+                    items={items.filter((i) => !hidden.has(valueKeyOf(i.zone, i.label)))}
+                    values={initial}
+                    adminHref={`/admin/models/${chassisId}`}
+                    drawing={await getDrawing(chassisId)}
+                  />
+                }
+                side={hasExtras(extras) ? <SummaryExtrasView extras={extras} values={initial} editable={setup.isMaster} setupId={setupId} path={path} /> : null}
+              />
+            </>
+          );
+        })()
       ) : view === "sheet" ? (
         <SheetSection
           templateId={template.id}
@@ -338,4 +363,31 @@ async function CustomSection(props: {
       />
     </div>
   );
+}
+
+/** What a racer has hidden on the Summary for a model family (none if the preferences table isn't there yet). */
+async function summaryHidden(userId: string, family: string): Promise<string[]> {
+  try {
+    const [r] = await rows<{ hidden: unknown }>(sql`SELECT hidden FROM summary_prefs WHERE user_id = ${userId} AND family = ${family}`);
+    return Array.isArray(r?.hidden) ? (r.hidden as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The chooser's lists: the values around the drawing, then each box beside it with its values. */
+function chooserGroups(items: SummaryItem[], x: SummaryExtras): ChooserGroup[] {
+  const around: ChooserGroup = {
+    title: "Around the drawing",
+    items: items.map((i) => ({ key: valueKeyOf(i.zone, i.label), label: `${i.label} (${ZONE_LABEL[i.zone] ?? i.zone})` })),
+  };
+  const boxes: ChooserGroup = { title: "Beside it", items: [] };
+  if (x.gearing) boxes.items.push({ key: boxKeyOf("gearing"), label: "Gearing" });
+  for (const k of BLOCK_KEYS) {
+    if (!x.blocks[k]) continue;
+    boxes.items.push({ key: boxKeyOf(k), label: BLOCKS[k].label });
+    for (const f of BLOCKS[k].fields)
+      if (!(x.off[k] ?? []).includes(f.key)) boxes.items.push({ key: fieldKeyOf(k, f.key), label: f.label, indent: true });
+  }
+  return [around, boxes];
 }
