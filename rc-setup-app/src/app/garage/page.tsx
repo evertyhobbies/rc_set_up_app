@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { listBrands } from "@/lib/racer";
 import { brandAndNameSql } from "@/lib/partLabelSql";
 import { rows } from "@/lib/rows";
 import { currentUserId } from "@/lib/currentUser";
@@ -39,7 +40,7 @@ export default async function GaragePage({
 }) {
   const { add } = await searchParams;
   const userId = await currentUserId();
-  const [cars, chassis, catalog, allTx] = await Promise.all([
+  const [cars, chassis, catalog, allTx, txBrands] = await Promise.all([
     rows<Row>(sql`
       SELECT g.id, g.name, g.car_class, g.body, g.notes, g.chassis_model_id, g.motor_catalog_id AS motor_id, g.esc_catalog_id AS esc_id,
              m.manufacturer, m.name AS model, m.scale, m.downloads_url,
@@ -72,6 +73,7 @@ export default async function GaragePage({
     listCatalogParts(userId),
     rows<{ number: string; class_label: string | null; garage_car_id: string | null }>(sql`
       SELECT number, class_label, garage_car_id FROM transponders WHERE user_id = ${userId} ORDER BY sort_order`),
+    listBrands(),
   ]);
 
   // Motor, ESC and body pickers: the parts catalog (everyone's entries + the racer's own)
@@ -117,6 +119,7 @@ export default async function GaragePage({
           carId: t.garage_car_id,
           carName: list.find((c) => c.id === t.garage_car_id)?.name ?? null,
         }))}
+        txBrands={txBrands.map((b) => ({ id: b.id, name: b.name, system: b.system, notes: b.notes, builtin: b.builtin }))}
         startAdding={add !== undefined}
       />
     </main>

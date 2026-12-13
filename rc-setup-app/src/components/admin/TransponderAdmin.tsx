@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { addBrand, addTransponder, deleteBrand, deleteTransponder, updateTransponder } from "@/app/racer/actions";
 import { btnDanger, btnGhost, btnPrimary, input } from "../PageHeader";
 
-type Brand = { id: string; name: string; system: string | null; notes: string | null; builtin: boolean };
+export type Brand = { id: string; name: string; system: string | null; notes: string | null; builtin: boolean };
 type Tx = { id: string; number: string; brandId: string | null; classLabel: string | null; carId: string | null; active: boolean };
 type Model = { id: string; label: string };
 
@@ -38,7 +38,7 @@ export function TransponderAdmin({ txs, brands, models }: { txs: Tx[]; brands: B
 }
 
 /** Manufacturer dropdown with "+ Add manufacturer…" at the bottom. */
-function BrandSelect({
+export function BrandSelect({
   value,
   onChange,
   brands,
