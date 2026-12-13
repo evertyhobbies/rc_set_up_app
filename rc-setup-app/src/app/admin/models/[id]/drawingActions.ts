@@ -1,9 +1,7 @@
 "use server";
 
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { db } from "@/db";
-import { carModels } from "@/db/schema";
 import { canEditModel } from "@/lib/currentUser";
 import { isUuid, rows } from "@/lib/rows";
 
@@ -15,7 +13,7 @@ export async function setModelDrawing(carModelId: string, drawingId: string | nu
     const [d] = await rows<{ id: string }>(sql`SELECT id FROM summary_drawings WHERE id = ${drawingId}`);
     if (!d) return { error: "That drawing was deleted" };
   }
-  await db.update(carModels).set({ drawingId: drawingId ?? null }).where(eq(carModels.id, carModelId));
+  await rows(sql`UPDATE car_models SET drawing_id = ${drawingId ?? null} WHERE id = ${carModelId}`);
   revalidatePath(`/admin/models/${carModelId}`);
   revalidatePath("/garage", "layout");
   return { ok: true };
