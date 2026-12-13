@@ -11,6 +11,7 @@ import {
 } from "./GarageCarEditor";
 import type { CatalogChoice } from "@/lib/catalogPicks";
 import { GarageTxPicker, type GarageTx } from "./GarageTxPicker";
+import type { Brand } from "./admin/TransponderAdmin";
 
 export type CardCar = EditableCar & {
   chassis: string;
@@ -33,6 +34,7 @@ export function GarageCards({
   escs,
   bodies,
   allTx = [],
+  txBrands = [],
   startAdding,
 }: {
   cars: CardCar[];
@@ -41,6 +43,7 @@ export function GarageCards({
   escs: CatalogChoice[];
   bodies: CatalogChoice[];
   allTx?: GarageTx[]; // every transponder of yours and the car it's in now
+  txBrands?: Brand[]; // transponder manufacturers, for adding a new one from a card
   startAdding: boolean;
 }) {
   const [adding, setAdding] = useState(startAdding || cars.length === 0);
@@ -278,7 +281,7 @@ export function GarageCards({
                       </p>
                     )}
 
-                    <GarageTxPicker carId={c.id} carName={c.name} all={allTx} />
+                    <GarageTxPicker carId={c.id} carName={c.name} carClass={c.carClass} all={allTx} brands={txBrands} />
 
                     <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                       <div>
