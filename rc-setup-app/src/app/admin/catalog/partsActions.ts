@@ -197,3 +197,41 @@ export async function importCatalogParts(
   if (!dryRun) refresh();
   return res;
 }
+
+/**
+ * Add a part from a picker (e.g. a motor while adding a garage car) and hand back its id to select. A racer's entry
+ * is their own; an admin's is everyone's. If it's already in the catalog they can see, that entry is used.
+ */
+export async function addCatalogPartFromPicker(
+  input: CatalogPartInput,
+): Promise<{ id?: string; error?: string }> {
+  const me = await currentUser();
+  const c = clean(input);
+  if ("error" in c) return { error: c.error ?? "Bad part" };
+  const v = c.value;
+  const owner = ownerFor(me);
+  const existing = async () =>
+    (
+      await rows<{ id: string }>(sql`
+        SELECT id FROM catalog_parts
+         WHERE category = ${v.category} AND lower(brand) = lower(${v.brand}) AND lower(name) = lower(${v.name})
+           AND (owner_id IS NULL OR owner_id = ${me.id})
+         ORDER BY owner_id NULLS FIRST LIMIT 1`)
+    )[0]?.id;
+  const found = await existing();
+  if (found) return { id: found };
+  try {
+    const [row] = await rows<{ id: string }>(sql`
+      INSERT INTO catalog_parts (category, brand, name, details, notes, owner_id, sort_order)
+      VALUES (${v.category}, ${v.brand}, ${v.name}, ${JSON.stringify(v.details)}::jsonb, ${v.notes}, ${owner}, ${NEXT_ORDER})
+      RETURNING id`);
+    refresh();
+    return { id: row.id };
+  } catch (e) {
+    if (String(e).includes("catalog_parts_key")) {
+      const id = await existing();
+      if (id) return { id };
+    }
+    throw e;
+  }
+}

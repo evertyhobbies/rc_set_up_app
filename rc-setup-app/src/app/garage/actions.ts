@@ -1,9 +1,9 @@
 "use server";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { carModels, garageCars, parts, setups, setupValues } from "@/db/schema";
+import { carModels, catalogParts, garageCars, setups, setupValues } from "@/db/schema";
 import { currentUserId, visibleTo } from "@/lib/currentUser";
 import { isUuid } from "@/lib/rows";
 
@@ -14,8 +14,8 @@ export type CarInput = {
   body: string;
   notes: string;
   chassisModelId: string;
-  motorPartId: string | null;
-  escPartId: string | null;
+  motorId: string | null; // a catalog part (everyone's or the racer's own)
+  escId: string | null;
 };
 
 const line = (s: unknown, n: number) =>
@@ -31,7 +31,7 @@ function refresh(id?: string) {
   revalidatePath("/settings");
 }
 
-/** Validate a car form against what the racer can use: a visible chassis, and their own motor/ESC. */
+/** Validate a car form against what the racer can use: a visible chassis, and a motor/ESC from the catalog they can see. */
 async function clean(userId: string, input: CarInput) {
   const name = line(input.name, 40);
   if (!name) return { error: "Give the car a name, e.g. 25.5 TC" } as const;
@@ -44,17 +44,22 @@ async function clean(userId: string, input: CarInput) {
       and(eq(carModels.id, input.chassisModelId), visibleTo(carModels, userId)),
     );
   if (!chassis) return { error: "Pick the chassis it's built on" } as const;
-  const partIds = [input.motorPartId, input.escPartId].filter(
+  const partIds = [input.motorId, input.escId].filter(
     (x): x is string => !!x && isUuid(x),
   );
-  const mine = partIds.length
+  const visible = partIds.length
     ? await db
-        .select({ id: parts.id, category: parts.category })
-        .from(parts)
-        .where(and(eq(parts.userId, userId), inArray(parts.id, partIds)))
+        .select({ id: catalogParts.id, category: catalogParts.category })
+        .from(catalogParts)
+        .where(
+          and(
+            inArray(catalogParts.id, partIds),
+            or(isNull(catalogParts.ownerId), eq(catalogParts.ownerId, userId)),
+          ),
+        )
     : [];
   const okPart = (id: string | null, category: string) =>
-    id && mine.some((p) => p.id === id && p.category === category) ? id : null;
+    id && visible.some((p) => p.id === id && p.category === category) ? id : null;
   return {
     values: {
       name,
@@ -65,8 +70,8 @@ async function clean(userId: string, input: CarInput) {
           .trim()
           .slice(0, 2000) || null,
       chassisModelId: chassis.id,
-      motorPartId: okPart(input.motorPartId, "motors"),
-      escPartId: okPart(input.escPartId, "escs"),
+      motorId: okPart(input.motorId, "motors"),
+      escId: okPart(input.escId, "escs"),
     },
   } as const;
 }
@@ -238,8 +243,8 @@ export async function copyGarageCar(id: string): Promise<Res> {
       carClass: src.carClass,
       body: src.body,
       notes: src.notes,
-      motorPartId: src.motorPartId,
-      escPartId: src.escPartId,
+      motorId: src.motorId,
+      escId: src.escId,
       sortOrder: src.sortOrder,
     })
     .returning({ id: garageCars.id });

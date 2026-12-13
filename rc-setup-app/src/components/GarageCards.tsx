@@ -8,9 +8,8 @@ import {
   GarageCarEditor,
   type ChassisChoice,
   type EditableCar,
-  type PartChoice,
 } from "./GarageCarEditor";
-import type { PickOption } from "@/lib/catalogPicks";
+import type { CatalogChoice } from "@/lib/catalogPicks";
 import { GarageTxPicker, type GarageTx } from "./GarageTxPicker";
 
 export type CardCar = EditableCar & {
@@ -38,9 +37,9 @@ export function GarageCards({
 }: {
   cars: CardCar[];
   chassis: ChassisChoice[];
-  motors: PartChoice[];
-  escs: PartChoice[];
-  bodies: PickOption[];
+  motors: CatalogChoice[];
+  escs: CatalogChoice[];
+  bodies: CatalogChoice[];
   allTx?: GarageTx[]; // every transponder of yours and the car it's in now
   startAdding: boolean;
 }) {

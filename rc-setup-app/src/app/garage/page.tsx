@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { rows } from "@/lib/rows";
 import { currentUserId } from "@/lib/currentUser";
 import { listCatalogParts } from "@/lib/partsCatalog";
-import { pickOptions } from "@/lib/catalogPicks";
+import { catalogChoice } from "@/lib/catalogPicks";
 import { GarageCards, type CardCar } from "@/components/GarageCards";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +14,8 @@ type Row = {
   body: string | null;
   notes: string | null;
   chassis_model_id: string;
-  motor_part_id: string | null;
-  esc_part_id: string | null;
+  motor_id: string | null;
+  esc_id: string | null;
   manufacturer: string;
   model: string;
   scale: string | null;
@@ -38,9 +38,9 @@ export default async function GaragePage({
 }) {
   const { add } = await searchParams;
   const userId = await currentUserId();
-  const [cars, chassis, parts, bodies, allTx] = await Promise.all([
+  const [cars, chassis, catalog, allTx] = await Promise.all([
     rows<Row>(sql`
-      SELECT g.id, g.name, g.car_class, g.body, g.notes, g.chassis_model_id, g.motor_part_id, g.esc_part_id,
+      SELECT g.id, g.name, g.car_class, g.body, g.notes, g.chassis_model_id, g.motor_catalog_id AS motor_id, g.esc_catalog_id AS esc_id,
              m.manufacturer, m.name AS model, m.scale, m.downloads_url,
              trim(coalesce(pm.brand, '') || ' ' || pm.name) AS motor, trim(coalesce(pe.brand, '') || ' ' || pe.name) AS esc,
              (SELECT count(*)::int FROM setups s WHERE s.garage_car_id = g.id AND s.version_no IS NOT NULL) AS versions,
@@ -54,8 +54,8 @@ export default async function GaragePage({
                 FROM transponders t WHERE t.garage_car_id = g.id AND t.user_id = ${userId}) AS transponders
         FROM garage_cars g
         JOIN car_models m ON m.id = g.chassis_model_id
-        LEFT JOIN parts pm ON pm.id = g.motor_part_id
-        LEFT JOIN parts pe ON pe.id = g.esc_part_id
+        LEFT JOIN catalog_parts pm ON pm.id = g.motor_catalog_id
+        LEFT JOIN catalog_parts pe ON pe.id = g.esc_catalog_id
        WHERE g.user_id = ${userId}
        ORDER BY g.sort_order, g.created_at`),
     rows<{
@@ -68,14 +68,16 @@ export default async function GaragePage({
       SELECT id, manufacturer, name, car_class AS type, scale FROM car_models
        WHERE owner_id IS NULL OR owner_id = ${userId}
        ORDER BY lower(manufacturer), lower(name)`),
-    rows<{ id: string; category: string; label: string }>(sql`
-      SELECT id, category, trim(coalesce(brand, '') || ' ' || name) AS label FROM parts
-       WHERE user_id = ${userId} AND category IN ('motors', 'escs') AND NOT retired
-       ORDER BY lower(coalesce(brand, '')), lower(name)`),
-    listCatalogParts(userId, "bodies"),
+    listCatalogParts(userId),
     rows<{ number: string; class_label: string | null; garage_car_id: string | null }>(sql`
       SELECT number, class_label, garage_car_id FROM transponders WHERE user_id = ${userId} ORDER BY sort_order`),
   ]);
+
+  // Motor, ESC and body pickers: the parts catalog (everyone's entries + the racer's own)
+  const choices = (category: string) =>
+    catalog
+      .filter((p) => p.category === category)
+      .map((p) => catalogChoice({ ...p, mine: !p.system }));
 
   const list: CardCar[] = cars.map((c) => ({
     id: c.id,
@@ -84,8 +86,8 @@ export default async function GaragePage({
     body: c.body ?? "",
     notes: c.notes ?? "",
     chassisModelId: c.chassis_model_id,
-    motorPartId: c.motor_part_id,
-    escPartId: c.esc_part_id,
+    motorId: c.motor_id,
+    escId: c.esc_id,
     versions: c.versions,
     chassis: `${c.manufacturer} ${c.model}`,
     manufacturer: c.manufacturer,
@@ -105,13 +107,9 @@ export default async function GaragePage({
       <GarageCards
         cars={list}
         chassis={chassis}
-        motors={parts
-          .filter((p) => p.category === "motors")
-          .map(({ id, label }) => ({ id, label }))}
-        escs={parts
-          .filter((p) => p.category === "escs")
-          .map(({ id, label }) => ({ id, label }))}
-        bodies={pickOptions("bodies", [], bodies)}
+        motors={choices("motors")}
+        escs={choices("escs")}
+        bodies={choices("bodies")}
         allTx={allTx.map((t) => ({
           number: t.number,
           alias: t.class_label,

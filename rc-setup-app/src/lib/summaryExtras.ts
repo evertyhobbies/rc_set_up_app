@@ -37,8 +37,8 @@ export async function loadExtras(
         }>(sql`
           SELECT trim(coalesce(pm.brand, '') || ' ' || pm.name) AS motor, trim(coalesce(pe.brand, '') || ' ' || pe.name) AS esc, g.body
             FROM garage_cars g
-            LEFT JOIN parts pm ON pm.id = g.motor_part_id
-            LEFT JOIN parts pe ON pe.id = g.esc_part_id
+            LEFT JOIN catalog_parts pm ON pm.id = g.motor_catalog_id
+            LEFT JOIN catalog_parts pe ON pe.id = g.esc_catalog_id
            WHERE g.id = ${garageCarId} AND g.user_id = ${userId}`)
       : Promise.resolve([]),
   ]);

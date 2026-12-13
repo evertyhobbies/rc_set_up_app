@@ -8,7 +8,7 @@ export type PickOption = { value: string; label: string; photo?: string };
 export const partPhotoUrl = (id: string, v: number) =>
   `/api/catalog/parts/${id}/photo?v=${v}`;
 export type PickCategory =
-  "shock_oil" | "springs" | "diff_fluid" | "tires" | "sauce" | "bodies";
+  "shock_oil" | "springs" | "diff_fluid" | "tires" | "sauce" | "bodies" | "motors" | "escs";
 export const PICK_CATEGORIES: PickCategory[] = [
   "shock_oil",
   "springs",
@@ -16,6 +16,8 @@ export const PICK_CATEGORIES: PickCategory[] = [
   "tires",
   "sauce",
   "bodies",
+  "motors",
+  "escs",
 ];
 
 type PartLike = {
@@ -50,6 +52,11 @@ export function pickOption(category: string, p: PartLike): PickOption | null {
         value: d.rate.replace(/\s*=\s*/, "").replace(/\s+/g, ""),
         label: `${brand} ${p.name}${d.type ? ` (${d.type.toLowerCase()})` : ""}${no}`,
       };
+    case "motors":
+    case "escs": {
+      const value = `${brand} ${p.name}`.trim();
+      return { value, label: [d.wind, d.type, d.partNo].filter(Boolean).join(" · ") || brand };
+    }
     default: {
       const value = `${brand} ${p.name}`.trim();
       return {
@@ -114,4 +121,28 @@ export function photoFor(options: PickOption[] | undefined, value: string) {
   const v = value.trim().toLowerCase();
   if (!v || !options) return undefined;
   return options.find((o) => o.photo && o.value.toLowerCase() === v)?.photo;
+}
+
+/** A catalog part as a picker choice (garage motor, ESC, body…): `mine` = the racer added it themselves. */
+export type CatalogChoice = { id: string; label: string; text: string; mine: boolean; photo?: string };
+
+/** "Reedy Blackbox 510R · 21.5T": brand, name and the one detail that tells entries apart. */
+export function catalogChoice(p: {
+  id: string;
+  brand: string | null;
+  name: string;
+  details: Record<string, string> | null;
+  mine: boolean;
+  photoV?: number | null;
+}): CatalogChoice {
+  const d = p.details ?? {};
+  const text = `${p.brand ?? ""} ${p.name}`.trim();
+  const extra = d.wind || d.amps || d.thickness || d.partNo;
+  return {
+    id: p.id,
+    text,
+    label: extra && !text.includes(extra) ? `${text} · ${extra}` : text,
+    mine: p.mine,
+    ...(p.photoV ? { photo: partPhotoUrl(p.id, p.photoV) } : {}),
+  };
 }

@@ -593,6 +593,10 @@ export const garageCars = pgTable("garage_cars", {
   notes: text("notes"),
   motorPartId: uuid("motor_part_id").references((): AnyPgColumn => parts.id, { onDelete: "set null" }),
   escPartId: uuid("esc_part_id").references((): AnyPgColumn => parts.id, { onDelete: "set null" }),
+  // Motor and ESC from the parts catalog (everyone's + the racer's own). The *_part_id columns above are the old
+  // My Parts links, kept only so migration 0035 could carry them over.
+  motorId: uuid("motor_catalog_id").references((): AnyPgColumn => catalogParts.id, { onDelete: "set null" }),
+  escId: uuid("esc_catalog_id").references((): AnyPgColumn => catalogParts.id, { onDelete: "set null" }),
   // The sheet this car uses when it isn't its chassis's own (a sheet from App Setup, or the racer's own)
   templateId: uuid("template_id").references((): AnyPgColumn => setupTemplates.id, { onDelete: "set null" }),
   sortOrder: integer("sort_order").notNull().default(0),

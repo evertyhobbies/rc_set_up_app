@@ -12,8 +12,8 @@ export type GarageCar = {
   carClass: string | null;
   body: string | null;
   notes: string | null;
-  motorPartId: string | null;
-  escPartId: string | null;
+  motorId: string | null; // catalog_parts
+  escId: string | null;
   chassisId: string;
   templateId: string | null; // the sheet picked for this car (null = the chassis's own)
   chassis: string; // "Xray X4 '26"
@@ -27,8 +27,8 @@ const cols = {
   carClass: garageCars.carClass,
   body: garageCars.body,
   notes: garageCars.notes,
-  motorPartId: garageCars.motorPartId,
-  escPartId: garageCars.escPartId,
+  motorId: garageCars.motorId,
+  escId: garageCars.escId,
   chassisId: garageCars.chassisModelId,
   templateId: garageCars.templateId,
   manufacturer: carModels.manufacturer,
