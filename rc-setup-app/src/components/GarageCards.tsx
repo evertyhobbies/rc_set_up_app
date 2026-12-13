@@ -13,6 +13,14 @@ import type { CatalogChoice } from "@/lib/catalogPicks";
 import { GarageTxPicker, type GarageTx } from "./GarageTxPicker";
 import type { Brand } from "./admin/TransponderAdmin";
 
+
+/** Short names for the card's direct document links. */
+const DOC_LABEL: Record<string, string> = {
+  manual: "Manual",
+  parts_list: "Parts list",
+  exploded_view: "Exploded view",
+  setup_sheet: "Setup sheet",
+};
 export type CardCar = EditableCar & {
   chassis: string;
   manufacturer: string;
@@ -22,6 +30,7 @@ export type CardCar = EditableCar & {
   latest: string | null;
   latestDate: string | null;
   files: number;
+  docs: { id: string; kind: string }[]; // newest manual / parts list / exploded view / setup sheet, for direct links
   downloadsUrl: string | null;
   transponders: { number: string; alias: string | null }[];
 };
@@ -339,6 +348,17 @@ export function GarageCards({
                   >
                     Manuals & parts
                   </Link>
+                  {c.docs.map((d) => (
+                    <a
+                      key={d.id}
+                      href={`/api/files/${d.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-md border border-line px-3 py-1.5 text-sm text-ink-primary hover:border-accent/40"
+                    >
+                      {DOC_LABEL[d.kind] ?? d.kind} ↗
+                    </a>
+                  ))}
                   {c.downloadsUrl && (
                     <a
                       href={c.downloadsUrl}
