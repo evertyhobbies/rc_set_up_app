@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { summaryDonor } from "@/lib/summaryFamily";
 import { notFound } from "next/navigation";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { visibleFiles } from "@/lib/fileVisibility";
@@ -47,6 +48,8 @@ export default async function AdminModelPage({
   const def = await templateForModel(model.id);
   const mine = editsDefault ? null : await personalTemplate(me.id, model.id);
   const template = mine ?? def;
+  // No Summary layout of its own: the family's newest one is used (lib/summaryFamily)
+  const borrowed = (await summaryDonor(template))?.label ?? null;
   const canLayout = editsDefault || !!mine;
   // Has the default changed since the racer copied it?
   const defaultChanged = !!mine && mine.basedOnHash !== null && (mine.basedOn !== def.id || (await layoutHash(def.id)) !== mine.basedOnHash);
@@ -155,6 +158,12 @@ export default async function AdminModelPage({
         <p className="mb-3 mt-1 text-sm text-ink-secondary">
           Choose which sheet boxes show on the Summary drawing, and where. Values are read-only there and always match the sheet.
         </p>
+        {borrowed && (
+          <p className="mb-3 rounded-md border border-accent/30 bg-accent/5 px-3 py-2 text-xs text-ink-secondary">
+            No Summary layout of its own yet, so cars on it use <span className="text-ink-primary">{borrowed}</span>&apos;s
+            (matched to this sheet by box name). Set up boxes here to give it its own.
+          </p>
+        )}
         {editsDefault && (
           <div className="mb-4 rounded-md border border-line bg-surface-0/40 p-3">
             <div className="mb-2 text-xs font-medium text-ink-secondary">Drawing</div>
