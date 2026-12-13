@@ -109,6 +109,12 @@ export default async function AdminPage() {
           </div>
         </Link>
         {me.role === "admin" && (
+          <Link href="/admin/drawings" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
+            <div className="text-sm font-medium text-ink-primary">Summary drawings</div>
+            <div className="truncate text-xs text-ink-secondary">The car drawings each chassis&apos;s Summary can use</div>
+          </Link>
+        )}
+        {me.role === "admin" && (
           <Link href="/admin/racers" className="rounded-md border border-line bg-surface-1 px-4 py-3 transition-colors hover:border-accent/40">
             <div className="text-sm font-medium text-ink-primary">Racers & invites</div>
             <div className="truncate text-xs text-ink-secondary">Who can sign in to the beta</div>

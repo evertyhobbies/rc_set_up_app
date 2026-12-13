@@ -8,12 +8,12 @@ import { canEditModel, currentUser } from "@/lib/currentUser";
 import { personalTemplate } from "@/lib/layouts";
 import { templateForModel } from "@/lib/templates";
 import { loadCustomAreas } from "@/lib/customSheet";
-import { getDrawing } from "@/lib/drawing";
+import { getDrawing, listDrawings } from "@/lib/drawing";
 import { ensureMaster } from "@/lib/modelSetups";
 import { firstCarOn } from "@/lib/garage";
 import { PageHeader, btnPrimary } from "@/components/PageHeader";
 import { CustomSheet } from "@/components/CustomSheet";
-import { DrawingEditor } from "@/components/DrawingEditor";
+import { ModelDrawingPicker } from "@/components/ModelDrawingPicker";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +32,7 @@ export default async function SheetBuilderPage({ params }: { params: Promise<{ i
   const [areas, drawing, master] = await Promise.all([loadCustomAreas(template.id), getDrawing(model.id), carId ? ensureMaster(carId) : null]);
   const count = areas.reduce((n, a) => n + a.fields.length, 0);
 
+  const drawingLibrary = await listDrawings();
   return (
     <main className="mx-auto min-h-screen max-w-5xl bg-surface-0 px-5 py-8">
       <PageHeader
@@ -51,7 +52,7 @@ export default async function SheetBuilderPage({ params }: { params: Promise<{ i
           <h2 className="mb-3 text-sm font-medium text-ink-primary">
             <span className="mr-1.5 font-mono text-accent">1</span>Drawing
           </h2>
-          <DrawingEditor carModelId={model.id} drawing={drawing} />
+          <ModelDrawingPicker carModelId={model.id} current={drawing} library={drawingLibrary} admin={true} />
         </section>
       )}
 

@@ -22,9 +22,9 @@ import { canEditModel, canSeeModel, currentUser } from "@/lib/currentUser";
 import { layoutHash, personalTemplate } from "@/lib/layouts";
 import { LayoutActions } from "@/components/LayoutActions";
 import { DownloadsLinkEditor } from "@/components/DownloadsLink";
-import { DrawingEditor } from "@/components/DrawingEditor";
+import { ModelDrawingPicker } from "@/components/ModelDrawingPicker";
 import { CustomSheetChoice } from "@/components/CustomSheetChoice";
-import { getDrawing } from "@/lib/drawing";
+import { getDrawing, listDrawings } from "@/lib/drawing";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +79,7 @@ export default async function AdminModelPage({
   );
   const current: Slot[] = slots.map((s) => ({ zone: s.zone as Zone, pdfField: s.pdfField, label: s.label, unit: s.unit }));
 
+  const drawingLibrary = await listDrawings();
   return (
     <main className="mx-auto min-h-screen max-w-4xl bg-surface-0 px-5 py-8">
       <PageHeader
@@ -167,7 +168,7 @@ export default async function AdminModelPage({
         {editsDefault && (
           <div className="mb-4 rounded-md border border-line bg-surface-0/40 p-3">
             <div className="mb-2 text-xs font-medium text-ink-secondary">Drawing</div>
-            <DrawingEditor carModelId={model.id} drawing={drawing} />
+            <ModelDrawingPicker carModelId={model.id} current={drawing} library={drawingLibrary} admin={me.role === "admin"} />
           </div>
         )}
         <div className="mb-4">
