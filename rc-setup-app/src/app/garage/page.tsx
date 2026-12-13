@@ -28,6 +28,7 @@ type Row = {
   latest: string | null;
   latest_date: string | null;
   files: number;
+  docs: { id: string; kind: string }[] | null;
   transponders: { number: string; alias: string | null }[] | null;
   photo_v: number | null;
 };
@@ -50,7 +51,16 @@ export default async function GaragePage({
                WHERE s.garage_car_id = g.id AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest,
              (SELECT to_char(s.event_date, 'Mon DD, YYYY') FROM setups s
                WHERE s.garage_car_id = g.id AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest_date,
-             (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id AND f.status = 'approved') AS files,
+             (SELECT count(*)::int FROM model_files f WHERE f.car_model_id = m.id
+                 AND (f.status = 'approved' OR f.submitted_by = ${userId})) AS files,
+             -- The newest manual, parts list, exploded view and blank setup sheet you can see, for the card's direct links
+             (SELECT json_agg(json_build_object('id', d.id, 'kind', d.kind) ORDER BY d.o)
+                FROM (SELECT DISTINCT ON (f.kind) f.id, f.kind,
+                             array_position(ARRAY['manual','parts_list','exploded_view','setup_sheet'], f.kind) AS o
+                        FROM model_files f
+                       WHERE f.car_model_id = m.id AND f.kind IN ('manual','parts_list','exploded_view','setup_sheet')
+                         AND (f.status = 'approved' OR f.submitted_by = ${userId})
+                       ORDER BY f.kind, f.created_at DESC) d) AS docs,
              (SELECT (extract(epoch FROM p.updated_at) * 1000)::bigint FROM car_photos p WHERE p.garage_car_id = g.id) AS photo_v,
              (SELECT json_agg(json_build_object('number', t.number, 'alias', t.class_label) ORDER BY t.sort_order)
                 FROM transponders t WHERE t.garage_car_id = g.id AND t.user_id = ${userId}) AS transponders
@@ -100,6 +110,7 @@ export default async function GaragePage({
     latest: c.latest,
     latestDate: c.latest_date,
     files: c.files,
+    docs: c.docs ?? [],
     downloadsUrl: c.downloads_url,
     transponders: c.transponders ?? [],
     photoV: c.photo_v === null ? null : Number(c.photo_v),
