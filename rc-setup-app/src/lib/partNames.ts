@@ -79,3 +79,11 @@ export function likelyDuplicates<T extends Comparable>(p: Comparable, everyone: 
   const rank = ["same part #", "same name", "same spec", "similar name"];
   return out.sort((a, b) => rank.indexOf(a.why) - rank.indexOf(b.why));
 }
+
+/** "JDR" + "25.5 Spec Brushless" → "JDR 25.5 Spec Brushless", without doubling a brand the name already starts with. */
+export function brandAndName(brand: string | null | undefined, name: string): string {
+  const b = (brand ?? "").trim();
+  const n = name.trim();
+  if (!b) return n;
+  return n.toLowerCase() === b.toLowerCase() || n.toLowerCase().startsWith(b.toLowerCase() + " ") ? n : `${b} ${n}`;
+}

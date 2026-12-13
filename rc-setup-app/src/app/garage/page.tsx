@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { brandAndNameSql } from "@/lib/partLabelSql";
 import { rows } from "@/lib/rows";
 import { currentUserId } from "@/lib/currentUser";
 import { listCatalogParts } from "@/lib/partsCatalog";
@@ -42,7 +43,7 @@ export default async function GaragePage({
     rows<Row>(sql`
       SELECT g.id, g.name, g.car_class, g.body, g.notes, g.chassis_model_id, g.motor_catalog_id AS motor_id, g.esc_catalog_id AS esc_id,
              m.manufacturer, m.name AS model, m.scale, m.downloads_url,
-             trim(coalesce(pm.brand, '') || ' ' || pm.name) AS motor, trim(coalesce(pe.brand, '') || ' ' || pe.name) AS esc,
+             ${brandAndNameSql("pm")} AS motor, ${brandAndNameSql("pe")} AS esc,
              (SELECT count(*)::int FROM setups s WHERE s.garage_car_id = g.id AND s.version_no IS NOT NULL) AS versions,
              (SELECT 'v' || s.version_no || ' · ' || s.name FROM setups s
                WHERE s.garage_car_id = g.id AND s.version_no IS NOT NULL ORDER BY s.version_no DESC LIMIT 1) AS latest,
