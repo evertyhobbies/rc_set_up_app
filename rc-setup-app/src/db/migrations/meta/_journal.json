@@ -253,6 +253,13 @@
       "when": 1798300000000,
       "tag": "0035_garage_catalog_parts",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798400000000,
+      "tag": "0036_part_requests",
+      "breakpoints": true
     }
   ]
 }

@@ -49,6 +49,11 @@ export default async function AdminPage() {
   // Racers' files waiting for an admin
   const [{ n: waiting }] =
     me.role === "admin" ? await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM model_files WHERE status = 'pending'`) : [{ n: 0 }];
+  // Racers' parts suggested for everyone's list
+  const [{ n: partRequests }] =
+    me.role === "admin"
+      ? await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM catalog_parts WHERE owner_id IS NOT NULL AND submitted_at IS NOT NULL`)
+      : [{ n: 0 }];
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl bg-surface-0 px-5 py-8">
@@ -69,6 +74,11 @@ export default async function AdminPage() {
       {waiting > 0 && (
         <Link href="/files" className="mb-6 block rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn hover:border-warn">
           {waiting} file{waiting === 1 ? "" : "s"} from racers waiting for your review →
+        </Link>
+      )}
+      {partRequests > 0 && (
+        <Link href="/admin/part-requests" className="mb-6 block rounded-md border border-warn/40 bg-warn/10 px-4 py-3 text-sm text-warn hover:border-warn">
+          {partRequests} part{partRequests === 1 ? "" : "s"} suggested for everyone&apos;s list →
         </Link>
       )}
 

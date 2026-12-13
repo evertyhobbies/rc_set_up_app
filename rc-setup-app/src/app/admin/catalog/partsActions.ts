@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { currentUser, type CurrentUser } from "@/lib/currentUser";
 import { canEditRow } from "@/lib/catalog";
 import { partKind } from "@/lib/partKinds";
+import { canonicalBrand, tidyName } from "@/lib/partNames";
 import { rows, isUuid } from "@/lib/rows";
 
 type Res = { ok?: boolean; error?: string };
@@ -25,6 +26,11 @@ function refresh() {
 }
 
 /** Clean one entry against its category's fields. */
+export async function cleanCatalogPart(input: CatalogPartInput) {
+  const c = clean(input);
+  return "error" in c ? c : { value: await standardize(c.value) };
+}
+
 function clean(input: CatalogPartInput) {
   const kind = partKind(input.category);
   if (!kind) return { error: "Unknown category" } as const;
@@ -53,6 +59,20 @@ function clean(input: CatalogPartInput) {
   } as const;
 }
 
+/** Brands everyone's list already uses for a category, plus the usual ones. */
+export async function knownBrands(category: string): Promise<string[]> {
+  const r = await rows<{ brand: string }>(
+    sql`SELECT DISTINCT brand FROM catalog_parts WHERE owner_id IS NULL AND category = ${category} AND brand <> ''`,
+  );
+  return [...new Set([...r.map((x) => x.brand), ...(partKind(category)?.brands ?? [])])];
+}
+
+/** Snap the brand to the catalog's spelling and tidy the name, so entries read the same way. */
+async function standardize<T extends { category: string; brand: string; name: string }>(v: T): Promise<T> {
+  const { brand } = canonicalBrand(v.brand, await knownBrands(v.category));
+  return { ...v, brand, name: tidyName(v.name, brand) || v.name };
+}
+
 /** Details compared regardless of key order (jsonb reorders keys). */
 const stable = (d: Record<string, string>) =>
   JSON.stringify(Object.entries(d).sort(([a], [b]) => a.localeCompare(b)));
@@ -67,7 +87,7 @@ export async function saveCatalogPart(
   const me = await currentUser();
   const c = clean(input);
   if ("error" in c) return { error: c.error ?? "Bad part" };
-  const v = c.value;
+  const v = await standardize(c.value);
   try {
     if (id) {
       if (!isUuid(id)) return { error: "Unknown part" };
@@ -208,7 +228,7 @@ export async function addCatalogPartFromPicker(
   const me = await currentUser();
   const c = clean(input);
   if ("error" in c) return { error: c.error ?? "Bad part" };
-  const v = c.value;
+  const v = await standardize(c.value);
   const owner = ownerFor(me);
   const existing = async () =>
     (

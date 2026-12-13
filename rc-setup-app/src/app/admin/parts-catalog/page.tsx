@@ -17,6 +17,13 @@ export default async function PartsCatalogPage({ searchParams }: { searchParams:
         title="Parts catalog"
         eyebrow="App setup"
         back="/admin"
+        right={
+          isAdmin ? (
+            <a href="/admin/part-requests" className="text-sm text-accent hover:underline">
+              Part requests
+            </a>
+          ) : undefined
+        }
         sub="The shock oils, springs, diff fluids, tires, sauces, bodies and electronics setups pick from, so racers don't have to type them in."
       />
       <CatalogParts
@@ -31,6 +38,8 @@ export default async function PartsCatalogPage({ searchParams }: { searchParams:
           notes: p.notes ?? "",
           system: p.system,
           photoV: p.photoV,
+          submittedAt: p.submittedAt,
+          reviewNote: p.reviewNote,
           canEdit: isAdmin || !p.system,
         }))}
       />
