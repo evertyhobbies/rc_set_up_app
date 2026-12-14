@@ -267,6 +267,36 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
   return (
     <div className="space-y-4">
       {picker}
+      {photo && (
+        <div className="space-y-2 rounded-md border border-accent/30 bg-accent/5 p-3">
+          <div className="text-sm font-medium text-ink-primary">
+            {fromAi ? "AI line drawing" : "Is this a photo? Turn it into a clean line drawing first"}
+          </div>
+          <p className="text-xs text-ink-muted">
+            {fromAi
+              ? "Drawn by AI from your photo: a top-down technical line drawing. Crop and clean it up below, or try again."
+              : "AI redraws the photo as a crisp top-down technical drawing (front up), like a setup sheet's."}
+          </p>
+          <input
+            className="w-full rounded-md border border-line bg-surface-0 px-3 py-1.5 text-sm text-ink-primary"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Notes for the AI (optional), e.g. it's an F1 car, front wing at the top"
+            aria-label="Notes for the AI"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button className={btnPrimary} onClick={redraw} disabled={aiBusy}>
+              {aiBusy ? "Drawing…" : fromAi ? "Draw it again" : "Make a line drawing with AI"}
+            </button>
+            {fromAi && !aiBusy && (
+              <button className={btnGhost} onClick={() => load(photo)}>
+                Back to the photo
+              </button>
+            )}
+            {aiBusy && <span className="text-xs text-ink-muted">This can take a minute or two.</span>}
+          </div>
+        </div>
+      )}
       <div className={`grid gap-5 ${img ? "md:grid-cols-2" : ""}`}>
         {img && (
           <div>
@@ -276,36 +306,6 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
               <button className={btnGhost} onClick={() => setCrop(FULL)}>Use whole image</button>
               <button className={btnGhost} onClick={() => fileRef.current?.click()}>Choose another</button>
             </div>
-            {photo && (
-              <div className="mt-3 space-y-2 rounded-md border border-accent/30 bg-accent/5 p-3">
-                <div className="text-sm font-medium text-ink-primary">
-                  {fromAi ? "AI line drawing" : "Turn a photo into a clean line drawing"}
-                </div>
-                <p className="text-xs text-ink-muted">
-                  {fromAi
-                    ? "Drawn by AI from your photo: a top-down technical line drawing. Crop and clean it up below, or try again."
-                    : "AI redraws the photo as a crisp top-down technical drawing (front up), like a setup sheet's."}
-                </p>
-                <input
-                  className="w-full rounded-md border border-line bg-surface-0 px-3 py-1.5 text-sm text-ink-primary"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Notes for the AI (optional), e.g. it's an F1 car, front wing at the top"
-                  aria-label="Notes for the AI"
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <button className={btnPrimary} onClick={redraw} disabled={aiBusy}>
-                    {aiBusy ? "Drawing…" : fromAi ? "Draw it again" : "Make a line drawing with AI"}
-                  </button>
-                  {fromAi && !aiBusy && (
-                    <button className={btnGhost} onClick={() => load(photo)}>
-                      Back to the photo
-                    </button>
-                  )}
-                  {aiBusy && <span className="text-xs text-ink-muted">This can take a minute or two.</span>}
-                </div>
-              </div>
-            )}
             <Step n={2} title="Clean up" hint="" />
             <div className="space-y-3 text-sm">
               <div className="inline-flex rounded-md border border-line bg-surface-0 p-0.5">
