@@ -101,6 +101,11 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // The photo picked, so the AI can redraw it (and you can go back to it)
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [fromAi, setFromAi] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [notes, setNotes] = useState("");
 
   const reset = () => {
     setImg(null);
@@ -117,6 +122,8 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
     if (!file) return;
     if (!file.type.startsWith("image/")) return setError("Choose an image (JPG, PNG or WebP). For a PDF, screenshot the drawing first.");
     setError(null);
+    setPhoto(file);
+    setFromAi(false);
     const url = URL.createObjectURL(file);
     const im = new Image();
     im.onload = () => {
@@ -149,6 +156,32 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
     }, 120);
     return () => clearTimeout(t);
   }, [img, crop, style, cutoff, strength]);
+
+  /** Send the photo to the AI for a clean top-down line drawing (SVG), then use that as the picture. */
+  const redraw = async () => {
+    if (!photo) return;
+    setAiBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/drawings/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: await shrinkPhoto(photo), notes }),
+      });
+      const out = (await res.json().catch(() => ({}))) as { svg?: string; error?: string };
+      if (!res.ok || !out.svg) throw new Error(out.error ?? "The AI drawing failed. Try again.");
+      const im = await svgToImage(out.svg);
+      setImg(im);
+      setCrop(FULL);
+      setStyle("line");
+      setCutoff(0.03);
+      setFromAi(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -207,18 +240,19 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
               : "Upload a top-down drawing of a car (a screenshot of the setup sheet works). The background is removed for you."}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button className={btnPrimary} onClick={() => fileRef.current?.click()}>
-              {drawing ? "Replace drawing" : "Upload drawing"}
-            </button>
-            {drawing && (
+            {drawing ? (
               <>
-                <button className={btnGhost} onClick={() => (reset(), setOpen(true))}>
-                  Adjust axles
+                <button className={btnPrimary} onClick={() => (reset(), setOpen(true))}>
+                  Edit
                 </button>
                 <button className={`${btnGhost} text-ink-muted`} onClick={remove} disabled={busy}>
                   Remove
                 </button>
               </>
+            ) : (
+              <button className={btnPrimary} onClick={() => fileRef.current?.click()}>
+                Upload drawing
+              </button>
             )}
           </div>
           {error && <p className="text-sm text-red-300">{error}</p>}
@@ -242,6 +276,36 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
               <button className={btnGhost} onClick={() => setCrop(FULL)}>Use whole image</button>
               <button className={btnGhost} onClick={() => fileRef.current?.click()}>Choose another</button>
             </div>
+            {photo && (
+              <div className="mt-3 space-y-2 rounded-md border border-accent/30 bg-accent/5 p-3">
+                <div className="text-sm font-medium text-ink-primary">
+                  {fromAi ? "AI line drawing" : "Turn a photo into a clean line drawing"}
+                </div>
+                <p className="text-xs text-ink-muted">
+                  {fromAi
+                    ? "Drawn by AI from your photo: a top-down technical line drawing. Crop and clean it up below, or try again."
+                    : "AI redraws the photo as a crisp top-down technical drawing (front up), like a setup sheet's."}
+                </p>
+                <input
+                  className="w-full rounded-md border border-line bg-surface-0 px-3 py-1.5 text-sm text-ink-primary"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Notes for the AI (optional), e.g. it's an F1 car, front wing at the top"
+                  aria-label="Notes for the AI"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button className={btnPrimary} onClick={redraw} disabled={aiBusy}>
+                    {aiBusy ? "Drawing…" : fromAi ? "Draw it again" : "Make a line drawing with AI"}
+                  </button>
+                  {fromAi && !aiBusy && (
+                    <button className={btnGhost} onClick={() => load(photo)}>
+                      Back to the photo
+                    </button>
+                  )}
+                  {aiBusy && <span className="text-xs text-ink-muted">This can take a minute or two.</span>}
+                </div>
+              </div>
+            )}
             <Step n={2} title="Clean up" hint="" />
             <div className="space-y-3 text-sm">
               <div className="inline-flex rounded-md border border-line bg-surface-0 p-0.5">
@@ -280,10 +344,15 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
           placeholder="e.g. Xray X4 touring car"
         />
       </label>
-      {!img && !drawing && (
-        <button className={btnPrimary} onClick={() => fileRef.current?.click()}>
-          Choose a picture
-        </button>
+      {!img && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button className={drawing ? btnGhost : btnPrimary} onClick={() => fileRef.current?.click()}>
+            {drawing ? "Replace picture" : "Choose a picture"}
+          </button>
+          {drawing && (
+            <span className="text-xs text-ink-muted">A new photo can be redrawn by AI as a clean line drawing.</span>
+          )}
+        </div>
       )}
       {error && <p className="text-sm text-red-300">{error}</p>}
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
@@ -439,4 +508,61 @@ function AxleBox({
       {line("rear")}
     </div>
   );
+}
+
+/** The photo as a JPEG data URL, at most 1568px on its longest side (what the AI reads best). */
+async function shrinkPhoto(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise<HTMLImageElement>((ok, bad) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => bad(new Error("Couldn't read that photo"));
+      i.src = url;
+    });
+    const k = Math.min(1, 1568 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(im.naturalWidth * k));
+    c.height = Math.max(1, Math.round(im.naturalHeight * k));
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.9);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** The AI's SVG as an image at 2× its 800×1100 viewBox on white, ready for the crop and clean-up steps. */
+async function svgToImage(svg: string): Promise<HTMLImageElement> {
+  const vb = svg.match(/viewBox\s*=\s*"[\d.\s-]*?([\d.]+)\s+([\d.]+)"/i);
+  const w = Math.round(Number(vb?.[1] ?? 800) * 2), h = Math.round(Number(vb?.[2] ?? 1100) * 2);
+  const sized = svg.replace(/<svg\b([^>]*)>/i, (_m, attrs: string) => {
+    const a = attrs.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/gi, "");
+    return `<svg${a} width="${w}" height="${h}">`;
+  });
+  const withNs = /xmlns=/.test(sized) ? sized : sized.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  const url = URL.createObjectURL(new Blob([withNs], { type: "image/svg+xml" }));
+  const vec = await new Promise<HTMLImageElement>((ok, bad) => {
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => bad(new Error("The AI's drawing couldn't be shown. Try again."));
+    i.src = url;
+  });
+  // Flatten onto white so the clean-up step sees paper and ink, like a scanned sheet
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(vec, 0, 0, w, h);
+  URL.revokeObjectURL(url);
+  return new Promise<HTMLImageElement>((ok, bad) => {
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => bad(new Error("The AI's drawing couldn't be shown. Try again."));
+    i.src = c.toDataURL("image/png");
+  });
 }
