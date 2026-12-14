@@ -321,3 +321,55 @@ export async function aiDrawing(photo: Img, notes?: string): Promise<string> {
     .join("");
   return cleanSvg(text);
 }
+
+// ---------------------------------------------------------------------------
+/**
+ * The same drawing made by Google's Gemini image model ("Nano Banana"), which paints a real picture rather than
+ * writing SVG, so it keeps far more detail. Needs GEMINI_API_KEY; GEMINI_IMAGE_MODEL picks the model
+ * (default gemini-3.1-flash-image; gemini-3-pro-image for the highest quality).
+ */
+export const GEMINI_IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image";
+
+const IMAGE_PROMPT = `You are an expert technical illustrator and CAD designer specializing in RC car setup sheets.
+
+Using the attached reference photo of an RC car chassis, generate an image: a clean, top-down 2D orthographic technical line drawing of this exact chassis.
+
+### Visual & Style Rules:
+- **Perspective:** Strictly 90-degree top-down orthographic view (no perspective distortion, no 3D angles). Portrait orientation, the whole car centred and vertical, front of the chassis pointing straight up (12 o'clock), rear at the bottom.
+- **Color Palette:** Monochrome technical schematic. Pure white background (#FFFFFF), crisp dark charcoal/black outlines (#222222), and subtle light-gray flat fills (#E8EAED and #F4F5F7) to distinguish overlapping mechanical layers. No gradients, drop shadows, or photorealistic textures.
+- **Line Weights:** Heavier lines for primary outer silhouettes (tires, bumper, main chassis plate, wings) and fine lines for internal mechanical details (suspension arms, turnbuckles, shock springs, screws, and drivetrain).
+- **Symmetry:** Left-to-right symmetry for structural chassis components while accurately reflecting asymmetric electronics layouts (servo, motor, ESC, battery tray) shown in the reference photo.
+- **Detail:** Show the real parts from the photo: wheels and tires, wings, suspension, shocks, chassis plate with its holes and screws, steering, servo, motor, ESC, battery, spur gear.
+- No text, labels, dimensions, borders or setup tables anywhere in the image. Leave white margin around the car.`;
+
+export async function geminiDrawing(photo: Img, notes?: string): Promise<{ mime: string; b64: string }> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new AiNotConfigured("GEMINI_API_KEY is not set");
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_IMAGE_MODEL}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: IMAGE_PROMPT + (notes ? `\n\n### Notes from the racer:\n${notes}` : "") },
+            { inline_data: { mime_type: photo.mime, data: photo.b64 } },
+          ],
+        },
+      ],
+      generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "3:4" } },
+    }),
+  });
+  const out = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string };
+    candidates?: { finishReason?: string; content?: { parts?: { inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string }; text?: string }[] } }[];
+    promptFeedback?: { blockReason?: string };
+  };
+  if (!res.ok) throw new Error(`Gemini: ${out.error?.message ?? res.statusText}`);
+  if (out.promptFeedback?.blockReason) throw new Error(`Gemini declined the photo (${out.promptFeedback.blockReason}).`);
+  for (const part of out.candidates?.[0]?.content?.parts ?? []) {
+    const d = part.inlineData ?? (part.inline_data ? { mimeType: part.inline_data.mime_type, data: part.inline_data.data } : undefined);
+    if (d?.data) return { mime: d.mimeType ?? "image/png", b64: d.data };
+  }
+  throw new Error("Gemini didn't return a drawing. Try again, or add a note for it.");
+}
