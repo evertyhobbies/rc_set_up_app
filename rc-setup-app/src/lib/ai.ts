@@ -266,3 +266,58 @@ function mockSection(boxes: SectionBox[], existing: ExistingField[]): AiField[] 
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+/** The racer's prompt for turning a photo of a chassis into a clean top-down Summary drawing. */
+const DRAWING_PROMPT = `You are an expert technical illustrator and CAD designer specializing in RC car setup sheets.
+
+Analyze the attached reference image of an RC car chassis and generate a clean, top-down 2D orthographic technical line drawing in pure SVG format.
+
+### Visual & Style Rules:
+- **Perspective:** Strictly 90-degree top-down orthographic view (no perspective distortion, no 3D angles). Front of the chassis pointing straight up (12 o'clock).
+- **Color Palette:** Monochrome technical schematic. Pure white background (\`#FFFFFF\`), crisp dark charcoal/black vector outlines (\`#222222\`), and subtle light-gray flat fills (\`#E8EAED\` and \`#F4F5F7\`) to distinguish overlapping mechanical layers. No gradients, drop shadows, or photorealistic textures.
+- **Line Weights:** Use \`1.5px\` for primary outer silhouettes (tires, bumper, main chassis plate, wings) and \`0.75px\` for internal mechanical details (suspension arms, turnbuckles, shock springs, screws, and drivetrain).
+- **Symmetry:** Ensure left-to-right symmetry for structural chassis components while accurately reflecting asymmetric electronics layouts (servo, motor, ESC, battery tray) shown in the reference image.
+
+### Output Requirements:
+- Return ONLY valid, self-contained \`<svg>\` code with a \`viewBox="0 0 800 1100"\`.
+- Group logical components using \`<g id="...">\` tags (e.g., \`id="tires"\`, \`id="front-suspension"\`, \`id="chassis-plate"\`, \`id="electronics"\`, \`id="rear-suspension"\`) so the app can highlight or toggle layers interactively.
+- Do not include markdown explanations, conversational text, or setup table text outside the SVG.`;
+
+/** Only drawing elements: no scripts, event handlers, embedded HTML or outside links. */
+export function cleanSvg(text: string): string {
+  const m = text.match(/<svg[\s\S]*<\/svg>/i);
+  if (!m) throw new Error("The AI didn't return a drawing. Try again, or try a clearer photo.");
+  return m[0]
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\s(?:xlink:)?href\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi, "");
+}
+
+/** A photo of a chassis → a clean top-down SVG line drawing (viewBox 0 0 800 1100). */
+export async function aiDrawing(photo: Img, notes?: string): Promise<string> {
+  if (process.env.AI_MOCK)
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1100"><rect width="800" height="1100" fill="#FFFFFF"/><g id="chassis-plate"><rect x="250" y="120" width="300" height="860" rx="60" fill="#F4F5F7" stroke="#222222" stroke-width="1.5"/></g><g id="tires"><rect x="120" y="160" width="110" height="190" rx="20" fill="#E8EAED" stroke="#222222" stroke-width="1.5"/><rect x="570" y="160" width="110" height="190" rx="20" fill="#E8EAED" stroke="#222222" stroke-width="1.5"/><rect x="120" y="760" width="110" height="190" rx="20" fill="#E8EAED" stroke="#222222" stroke-width="1.5"/><rect x="570" y="760" width="110" height="190" rx="20" fill="#E8EAED" stroke="#222222" stroke-width="1.5"/></g></svg>`;
+  const stream = client().messages.stream({
+    model: AI_MODEL,
+    max_tokens: 32000,
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: photo.mime, data: photo.b64 } },
+          { type: "text", text: DRAWING_PROMPT + (notes ? `\n\n### Notes from the racer:\n${notes}` : "") },
+        ],
+      },
+    ],
+  });
+  const msg = await stream.finalMessage();
+  if (msg.stop_reason === "max_tokens") throw new Error("The drawing was too detailed to finish. Try again.");
+  if (msg.stop_reason === "refusal") throw new Error("The AI declined this request.");
+  const text = msg.content
+    .filter((c) => c.type === "text")
+    .map((c) => (c.type === "text" ? c.text : ""))
+    .join("");
+  return cleanSvg(text);
+}
