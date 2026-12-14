@@ -103,7 +103,7 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
   const fileRef = useRef<HTMLInputElement>(null);
   // The photo picked, so the AI can redraw it (and you can go back to it)
   const [photo, setPhoto] = useState<File | null>(null);
-  const [fromAi, setFromAi] = useState(false);
+  const [fromAi, setFromAi] = useState<string | false>(false); // who drew it: "Gemini" or "Claude"
   const [aiBusy, setAiBusy] = useState(false);
   const [notes, setNotes] = useState("");
 
@@ -168,14 +168,14 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image: await shrinkPhoto(photo), notes }),
       });
-      const out = (await res.json().catch(() => ({}))) as { svg?: string; error?: string };
-      if (!res.ok || !out.svg) throw new Error(out.error ?? "The AI drawing failed. Try again.");
-      const im = await svgToImage(out.svg);
+      const out = (await res.json().catch(() => ({}))) as { svg?: string; image?: string; by?: string; error?: string };
+      if (!res.ok || (!out.svg && !out.image)) throw new Error(out.error ?? "The AI drawing failed. Try again.");
+      const im = out.image ? await dataUrlToImage(out.image) : await svgToImage(out.svg!);
       setImg(im);
       setCrop(FULL);
       setStyle("line");
       setCutoff(0.03);
-      setFromAi(true);
+      setFromAi(out.by ?? "AI");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -274,7 +274,7 @@ export function DrawingEditor({ drawing, startOpen = false, onClose }: { drawing
           </div>
           <p className="text-xs text-ink-muted">
             {fromAi
-              ? "Drawn by AI from your photo: a top-down technical line drawing. Crop and clean it up below, or try again."
+              ? `Drawn by ${fromAi} from your photo: a top-down technical line drawing. Crop and clean it up below, or try again.`
               : "AI redraws the photo as a crisp top-down technical drawing (front up), like a setup sheet's."}
           </p>
           <input
@@ -564,5 +564,15 @@ async function svgToImage(svg: string): Promise<HTMLImageElement> {
     i.onload = () => ok(i);
     i.onerror = () => bad(new Error("The AI's drawing couldn't be shown. Try again."));
     i.src = c.toDataURL("image/png");
+  });
+}
+
+/** A picture the AI returned (data URL) as an image for the crop and clean-up steps. */
+function dataUrlToImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((ok, bad) => {
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => bad(new Error("The AI's drawing couldn't be shown. Try again."));
+    i.src = url;
   });
 }
